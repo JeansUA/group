@@ -150,7 +150,12 @@
         padding: 12px;
       }
       .group.full {
-        border-color: #9fc7b1;
+        background: #dff3e4;
+        border-color: #58a878;
+      }
+      .group.full .pill.ok {
+        background: #2f7d5b;
+        color: #fff;
       }
       .grid {
         align-items: start;
@@ -502,10 +507,7 @@
           col,
           (snap) => {
             groups = snap.docs.map((d) => ({ id: d.id, ...d.data() })).filter((g) => g.type === 'group');
-            // 날짜가 지난 모집은 지운다 (날짜 형식이 올바른 것만).
-            const now = today();
-            for (const g of groups)
-              if (/^\d{4}-\d{2}-\d{2}$/.test(g.date || '') && g.date < now) fs.deleteDoc(ref(g.id)).catch(() => {});
+            purgePast();
             setSync('● 실시간 동기화됨');
             render();
           },
@@ -513,6 +515,23 @@
         );
       }
       const ref = (id) => fs.doc(col, id);
+
+      // 날짜가 지난 모집 삭제. 기기 시계가 틀려도 지워지지 않도록 서버 시각(한국 시간)으로만 판단한다.
+      // 서버 시각을 못 받으면 아무것도 지우지 않는다.
+      let serverToday = null;
+      async function loadServerToday() {
+        try {
+          const res = await fetch(location.href.split('#')[0], { method: 'HEAD', cache: 'no-store' });
+          const t = Date.parse(res.headers.get('date') || '');
+          if (Number.isFinite(t)) serverToday = new Date(t + 9 * 3600 * 1000).toISOString().slice(0, 10);
+        } catch {}
+      }
+      function purgePast() {
+        if (!serverToday || !fs) return;
+        for (const g of groups)
+          if (/^\d{4}-\d{2}-\d{2}$/.test(g.date || '') && g.date < serverToday) fs.deleteDoc(ref(g.id)).catch(() => {});
+      }
+      loadServerToday().then(purgePast);
 
       const DIRS = [['', '몰이'], ...Array.from({ length: 12 }, (_, i) => [String(i + 1), `${i + 1}시`])];
       const PULLS = [['1', '한몰'], ['2', '두몰']];
@@ -586,9 +605,10 @@
       // ---------- 그리기 ----------
       function render() {
         const now = today();
+        const isFull = (g) => slotKeys(g).every((k) => g.slots[k].name);
         const list = groups
           .filter((g) => g.date >= now)
-          .sort((a, b) => (a.date + (a.time === 'moba' ? '99' : a.time)).localeCompare(b.date + (b.time === 'moba' ? '99' : b.time)) || a.createdAt - b.createdAt);
+          .sort((a, b) => isFull(a) - isFull(b) || (a.date + (a.time === 'moba' ? '99' : a.time)).localeCompare(b.date + (b.time === 'moba' ? '99' : b.time)) || a.createdAt - b.createdAt);
         const box = $('groups');
         box.replaceChildren();
         if (!list.length) box.append(el('div', { className: 'none', textContent: '열려 있는 모집이 없습니다. 위에서 새 모집을 만들어 주세요.' }));
