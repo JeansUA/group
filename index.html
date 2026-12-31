@@ -812,7 +812,7 @@
       </div>
 
       <div class="grid" id="groups"></div>
-      <div class="sub" style="text-align: center; margin-top: 18px">버전 0101-j</div>
+      <div class="sub" style="text-align: center; margin-top: 18px">버전 0101-k</div>
       <div class="modal" id="modal" hidden><div class="modalbox" id="modalbox"></div></div>
     </div>
 
@@ -1551,12 +1551,13 @@
       const LAST_NAMES = { priest: '직', bard: '바', deal: '격', knight: '기', mage: '법', knightbard: '기OR바', bardknight: '기OR바', magedeal: '법OR격' };
       // 한 명만 더 오면 마감일 때만, 그 남은 자리 이름으로 표시한다.
       function lastTags(docs) {
+        // 연탐은 한 자리만 남은 탐을 모두 적는다(예: '1탐 랏격', '3탐 랏격').
         const tags = [];
-        for (const g of docs) {
+        docs.forEach((g, i) => {
           const empty = slotKeys(g).filter((k) => !g.slots[k].name);
           const name = empty.length === 1 && LAST_NAMES[g.slots[empty[0]].role];
-          if (name) tags.push('랏' + name);
-        }
+          if (name) tags.push((docs.length > 1 ? i + 1 + '탐 ' : '') + '랏' + name);
+        });
         return tags;
       }
       const countCell = (docs, text) => {
@@ -1579,7 +1580,7 @@
         return {
           cls: full ? 'full' : '',
           onclick: () => openParty(b.key),
-          cells: [first.place, first.dan + '단', `${dayLabel(first.date)} ${first.time === 'moba' ? '모바출' : first.time}`, conds.join(' · ') || '-', full ? '마감' : countCell([sel], countText), first.leader || '-'],
+          cells: [first.place, first.dan + '단', `${dayLabel(first.date)} ${first.time === 'moba' ? '모바출' : first.time}`, conds.join(' · ') || '-', full ? '마감' : countCell(b.docs, countText), first.leader || '-'],
         };
       }
 
