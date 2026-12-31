@@ -152,7 +152,12 @@
       .group.full {
         border-color: #9fc7b1;
       }
+      .grid {
+        align-items: start;
+      }
       .ghead {
+        cursor: pointer;
+        user-select: none;
         display: flex;
         align-items: center;
         gap: 8px;
@@ -176,6 +181,32 @@
       .pill.ok {
         background: #e3f1e9;
         color: #2f7d5b;
+      }
+      .chev {
+        color: var(--sub);
+        font-size: 12px;
+        width: 14px;
+        flex: none;
+      }
+      .group.closed .when {
+        margin-bottom: 6px;
+      }
+      .chips {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px 6px;
+        cursor: pointer;
+      }
+      .chip {
+        border-radius: 999px;
+        padding: 2px 9px;
+        font-size: 12px;
+        font-weight: 600;
+      }
+      .chip.plain {
+        padding: 2px 3px;
+        font-weight: 500;
+        color: var(--sub);
       }
       .when {
         color: var(--sub);
@@ -452,6 +483,7 @@
       let fs, col;
       let groups = [];
       const editing = new Set();
+      const open = new Set();
 
       async function start() {
         const { initializeApp } = await import(base + 'firebase-app.js');
@@ -507,7 +539,9 @@
           createdAt: Date.now(),
         };
         try {
-          await fs.setDoc(ref('g_' + uid()), g);
+          const id = 'g_' + uid();
+          open.add(id);
+          await fs.setDoc(ref(id), g);
         } catch (e) {
           fail(e);
         }
@@ -548,28 +582,52 @@
         const keys = slotKeys(g);
         const filled = keys.filter((k) => g.slots[k].name).length;
         const full = filled === keys.length;
-        const c = el('section', { className: 'group' + (full ? ' full' : '') });
+        const isOpen = open.has(g.id);
+        const c = el('section', { className: 'group' + (full ? ' full' : '') + (isOpen ? '' : ' closed') });
+        const toggle = () => {
+          isOpen ? open.delete(g.id) : open.add(g.id);
+          render();
+        };
 
         const editBtn = el('button', { className: 'small', textContent: editing.has(g.id) ? '닫기' : '수정' });
-        editBtn.onclick = () => {
+        editBtn.onclick = (e) => {
+          e.stopPropagation();
           editing.has(g.id) ? editing.delete(g.id) : editing.add(g.id);
           render();
         };
-        c.append(
-          el(
+        const head = el(
             'div',
             { className: 'ghead' },
+            el('span', { className: 'chev', textContent: isOpen ? '▼' : '▶' }),
             el('h3', { textContent: g.place }),
             el('span', { className: 'pill', textContent: g.dan + '단' }),
             ...(hasPull(g.place) ? [el('span', { className: 'pill', textContent: pullOf(g) === 1 ? '한몰' : '두몰' })] : []),
             el('span', { className: 'pill' + (full ? ' ok' : ''), textContent: full ? '마감' : `${filled}/${keys.length}` }),
             el('span', { className: 'spacer' }),
-            editBtn,
-          ),
-        );
+            ...(isOpen ? [editBtn] : []),
+          );
+        head.setAttribute('role', 'button');
+        head.setAttribute('tabindex', '0');
+        head.setAttribute('aria-expanded', String(isOpen));
+        head.onclick = toggle;
+        head.onkeydown = (e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), toggle());
+        c.append(head);
         const when = el('div', { className: 'when' }, dayLabel(g.date) + ' · ');
         when.append(g.time === 'moba' ? el('span', { className: 'pill moba', textContent: '모바출' }) : g.time);
         c.append(when);
+
+        if (!isOpen) {
+          when.onclick = toggle;
+          const chips = el('div', { className: 'chips' });
+          chips.onclick = toggle;
+          for (const k of keys) {
+            const s = g.slots[k];
+            const name = ROLES.find((r) => r.id === s.role)?.name ?? s.role;
+            chips.append(el('span', { className: s.name ? 'chip r-' + s.role : 'chip plain', textContent: name }));
+          }
+          c.append(chips);
+          return c;
+        }
 
         const pingKey = g.ping && g.slots[g.ping]?.name ? g.ping : '';
         const ping = el('select');
