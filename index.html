@@ -190,13 +190,13 @@
       }
       .slot {
         display: grid;
-        grid-template-columns: 104px 1fr;
+        grid-template-columns: 122px 1fr;
         gap: 6px;
         margin-top: 6px;
         align-items: stretch;
       }
       .slot.dir {
-        grid-template-columns: 104px 78px 1fr;
+        grid-template-columns: 122px 72px 1fr;
       }
       .slot select.dirsel {
         font-weight: 600;
@@ -263,6 +263,10 @@
       .who .empty {
         color: var(--sub);
         font-size: 13px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        min-width: 0;
       }
       .who button {
         flex: none;
@@ -333,6 +337,13 @@
           <label
             >단수
             <select id="nDan"></select>
+          </label>
+          <label
+            >몰이
+            <select id="nPull">
+              <option value="1">한몰</option>
+              <option value="2" selected>두몰</option>
+            </select>
           </label>
           <label
             >날짜
@@ -452,7 +463,15 @@
       const ref = (id) => fs.doc(col, id);
 
       const DIRS = [['', '몰이'], ...Array.from({ length: 12 }, (_, i) => [String(i + 1), `${i + 1}시`])];
-      const isDeal = (role) => role === 'deal' || role === 'magedeal';
+      const PULLS = [['1', '한몰'], ['2', '두몰']];
+      const pullOf = (g) => (g.pull === 1 ? 1 : 2);
+      // 몰이 방향을 고르는 자리: 티크마는 없음. 두몰은 격수 계열만, 한몰은 메인 직자와 기사를 뺀 전원.
+      function needsDir(g, key, mainPriest) {
+        if (g.place === '티크마') return false;
+        const role = g.slots[key].role;
+        if (pullOf(g) === 1) return key !== mainPriest && role !== 'knight';
+        return role === 'deal' || role === 'magedeal';
+      }
       function myNick() {
         const name = $('nick').value.trim();
         if (!name) {
@@ -474,6 +493,7 @@
           ping: '',
           place,
           dan: Number($('nDan').value),
+          pull: Number($('nPull').value),
           date: $('nDate').value || today(),
           time: $('nTimeMode').value === 'moba' ? 'moba' : $('nTime').value || '21:00',
           slots,
@@ -534,6 +554,7 @@
             { className: 'ghead' },
             el('h3', { textContent: g.place }),
             el('span', { className: 'pill', textContent: g.dan + '단' }),
+            el('span', { className: 'pill', textContent: pullOf(g) === 1 ? '한몰' : '두몰' }),
             el('span', { className: 'pill' + (full ? ' ok' : ''), textContent: full ? '마감' : `${filled}/${keys.length}` }),
             el('span', { className: 'spacer' }),
             editBtn,
@@ -571,6 +592,9 @@
           const dan = el('select');
           fillSelect(dan, danOptions(), g.dan);
           dan.onchange = () => update(g, { dan: Number(dan.value) });
+          const pull = el('select');
+          fillSelect(pull, PULLS, pullOf(g));
+          pull.onchange = () => update(g, { pull: Number(pull.value) });
           const date = el('input', { type: 'date', value: g.date });
           date.onchange = () => date.value && update(g, { date: date.value });
           const mode = el('select');
@@ -583,14 +607,18 @@
           const lead = el('input', { type: 'text', value: g.leader || '', maxLength: 16, placeholder: '그룹장 닉네임' });
           lead.style.width = '130px';
           lead.onchange = () => update(g, { leader: lead.value.trim() });
-          c.append(el('div', { className: 'gedit' }, place, dan, date, mode, time, lead, el('span', { className: 'spacer' }), del));
+          c.append(el('div', { className: 'gedit' }, place, dan, pull, date, mode, time, lead, el('span', { className: 'spacer' }), del));
         }
 
+        const priests = keys.filter((k) => g.slots[k].role === 'priest');
+        const mainPriest = priests[0];
         for (const k of keys) {
           const s = g.slots[k];
           const role = el('select', { className: 'r-' + s.role });
           role.setAttribute('aria-label', '직업');
           fillSelect(role, roleOptions(), s.role);
+          if (s.role === 'priest' && priests.length > 1)
+            role.selectedOptions[0].textContent = k === mainPriest ? '직자 (main)' : '직자 (sub)';
           role.onchange = () => update(g, { [`slots.${k}.role`]: role.value });
           const who = el('div', { className: 'who' + (s.name ? ' taken' : '') });
           if (s.name) {
@@ -607,7 +635,7 @@
             b.onclick = () => apply(g, k);
             who.append(el('span', { className: 'empty', textContent: '비어 있음' }), b);
           }
-          if (isDeal(s.role)) {
+          if (needsDir(g, k, mainPriest)) {
             const dir = el('select', { className: 'dirsel' });
             dir.setAttribute('aria-label', '몰이 방향');
             fillSelect(dir, DIRS, s.dir || '');
