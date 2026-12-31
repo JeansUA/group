@@ -590,7 +590,16 @@
         const app = initializeApp(firebaseConfig);
         try {
           const auth = await import(base + 'firebase-auth.js');
-          me = (await auth.signInAnonymously(auth.getAuth(app))).user.uid;
+          const au = auth.getAuth(app);
+          let user = (await auth.signInAnonymously(au)).user;
+          try {
+            await user.getIdToken();
+          } catch {
+            // 저장돼 있던 익명 계정이 서버에서 지워진 경우(오래 안 쓴 계정 자동 삭제 등): 새로 발급받는다.
+            await auth.signOut(au);
+            user = (await auth.signInAnonymously(au)).user;
+          }
+          me = user.uid;
         } catch (e) {
           console.warn('anonymous sign-in unavailable', e.code || e.message);
         }
