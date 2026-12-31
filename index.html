@@ -18,6 +18,9 @@
       * {
         box-sizing: border-box;
       }
+      [hidden] {
+        display: none !important;
+      }
       body {
         margin: 0;
         background: var(--bg);
@@ -338,7 +341,7 @@
             >단수
             <select id="nDan"></select>
           </label>
-          <label
+          <label id="nPullBox"
             >몰이
             <select id="nPull">
               <option value="1">한몰</option>
@@ -437,6 +440,10 @@
       fillSelect($('nPlace'), placeOptions());
       fillSelect($('nDan'), danOptions(), 85);
       $('nDate').value = today();
+      const hasPull = (place) => place !== '티크마';
+      const syncPull = () => ($('nPullBox').hidden = !hasPull($('nPlace').value));
+      $('nPlace').onchange = syncPull;
+      syncPull();
       $('nTimeMode').onchange = () => ($('nTime').hidden = $('nTimeMode').value === 'moba');
       $('legend').replaceChildren(...ROLES.map((r) => el('span', { className: 'tag r-' + r.id, textContent: r.name })));
 
@@ -554,7 +561,7 @@
             { className: 'ghead' },
             el('h3', { textContent: g.place }),
             el('span', { className: 'pill', textContent: g.dan + '단' }),
-            el('span', { className: 'pill', textContent: pullOf(g) === 1 ? '한몰' : '두몰' }),
+            ...(hasPull(g.place) ? [el('span', { className: 'pill', textContent: pullOf(g) === 1 ? '한몰' : '두몰' })] : []),
             el('span', { className: 'pill' + (full ? ' ok' : ''), textContent: full ? '마감' : `${filled}/${keys.length}` }),
             el('span', { className: 'spacer' }),
             editBtn,
@@ -595,6 +602,7 @@
           const pull = el('select');
           fillSelect(pull, PULLS, pullOf(g));
           pull.onchange = () => update(g, { pull: Number(pull.value) });
+          pull.hidden = !hasPull(g.place);
           const date = el('input', { type: 'date', value: g.date });
           date.onchange = () => date.value && update(g, { date: date.value });
           const mode = el('select');
