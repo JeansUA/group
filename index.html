@@ -795,6 +795,7 @@
       </div>
 
       <div class="grid" id="groups"></div>
+      <div class="sub" style="text-align: center; margin-top: 18px">버전 0101-b</div>
       <div class="modal" id="modal" hidden><div class="modalbox" id="modalbox"></div></div>
     </div>
 
@@ -1420,10 +1421,6 @@
         input.onkeydown = (e) => e.key === 'Enter' && unlock(stub, input.value);
         const row = el('div', { className: 'pwform' }, input, ok);
         row.onclick = (e) => e.stopPropagation();
-        if (pwForm.focus !== false) {
-          pwForm.focus = false;
-          setTimeout(() => input.focus(), 0);
-        }
         return row;
       }
       function renderPrivate(box) {
@@ -1442,6 +1439,8 @@
               onclick: () => {
                 pwForm = pwForm?.id === stub.id ? null : { id: stub.id, value: '' };
                 render();
+                // 누른 그 순간에 바로 포커스를 줘야 모바일에서 키보드가 올라온다(나중에 주면 커서만 깜빡인다).
+                $('groups').querySelector('.pwform input')?.focus();
               },
               extra: pwForm?.id === stub.id ? pwBox(stub) : null,
             };
@@ -1846,6 +1845,7 @@
           const openForm = (edit) => {
             form = { gid: g.id, key: k, edit, all: true, name: edit ? s.name : $('nick').value.trim(), cls: edit ? clsOf(s) : '' };
             render();
+            $('modalbox').querySelector('.applyform input[type=text]')?.focus();
           };
           if (s.name) {
             const x = el('button', { className: 'small danger xbtn', textContent: '✕', title: '신청 취소' });
@@ -1905,10 +1905,7 @@
               row.append(el('label', { className: 'allrounds' }, box, ' 모든 탐에 신청'));
             }
             c.append(row);
-            if (form.focus !== false) {
-              form.focus = false;
-              setTimeout(() => input.focus(), 0);
-            }
+
           }
         }
         return c;
