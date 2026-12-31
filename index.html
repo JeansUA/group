@@ -190,10 +190,49 @@
       }
       .slot {
         display: grid;
-        grid-template-columns: 118px 1fr;
+        grid-template-columns: 104px 1fr;
         gap: 6px;
         margin-top: 6px;
         align-items: stretch;
+      }
+      .slot.dir {
+        grid-template-columns: 104px 78px 1fr;
+      }
+      .slot select.dirsel {
+        font-weight: 600;
+        background: #fff;
+        border-color: var(--line);
+        padding: 6px 4px;
+      }
+      .meta {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px 10px;
+        align-items: center;
+        font-size: 13px;
+        margin: 0 0 8px;
+      }
+      .meta select {
+        min-height: 32px;
+        padding: 3px 8px;
+      }
+      .badge {
+        flex: none;
+        border-radius: 999px;
+        padding: 2px 8px;
+        font-size: 11px;
+        font-weight: 700;
+        background: #2b2a27;
+        color: #fff;
+      }
+      .badge.lead {
+        background: #b7791f;
+      }
+      .who .left {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+        min-width: 0;
       }
       .slot select {
         font-weight: 700;
@@ -271,7 +310,7 @@
   <body>
     <div class="wrap">
       <h1>그룹 신청</h1>
-      <div class="sub">모집을 만들고, 빈 자리에서 "신청"을 누르면 내 닉네임이 들어갑니다.</div>
+      <div class="sub">닉네임을 적고 모집을 만들면 그룹장이 됩니다. 빈 자리에서 "신청"을 누르면 내 닉네임이 들어갑니다.</div>
 
       <div class="panel">
         <div class="fields">
@@ -412,12 +451,27 @@
       }
       const ref = (id) => fs.doc(col, id);
 
+      const DIRS = [['', '몰이'], ...Array.from({ length: 12 }, (_, i) => [String(i + 1), `${i + 1}시`])];
+      const isDeal = (role) => role === 'deal' || role === 'magedeal';
+      function myNick() {
+        const name = $('nick').value.trim();
+        if (!name) {
+          alert('위쪽에 내 닉네임을 먼저 적어 주세요.');
+          $('nick').focus();
+        }
+        return name;
+      }
+
       $('create').onclick = async () => {
+        const leader = myNick();
+        if (!leader) return;
         const place = $('nPlace').value;
         const slots = {};
         PLACES[place].forEach((role, i) => (slots['s' + i] = { role, name: '' }));
         const g = {
           type: 'group',
+          leader,
+          ping: '',
           place,
           dan: Number($('nDan').value),
           date: $('nDate').value || today(),
@@ -433,12 +487,8 @@
       };
 
       async function apply(g, key) {
-        const name = $('nick').value.trim();
-        if (!name) {
-          alert('위쪽에 내 닉네임을 먼저 적어 주세요.');
-          $('nick').focus();
-          return;
-        }
+        const name = myNick();
+        if (!name) return;
         if (slotKeys(g).some((k) => g.slots[k].name === name) && !confirm('이 그룹에 이미 같은 닉네임이 있습니다. 한 자리 더 신청할까요?'))
           return;
         try {
@@ -493,6 +543,23 @@
         when.append(g.time === 'moba' ? el('span', { className: 'pill moba', textContent: '모바출' }) : g.time);
         c.append(when);
 
+        const pingKey = g.ping && g.slots[g.ping]?.name ? g.ping : '';
+        const ping = el('select');
+        ping.setAttribute('aria-label', '핑 담당');
+        fillSelect(ping, [['', '미정'], ...keys.filter((k) => g.slots[k].name).map((k) => [k, g.slots[k].name])], pingKey);
+        ping.onchange = () => update(g, { ping: ping.value });
+        c.append(
+          el(
+            'div',
+            { className: 'meta' },
+            el('span', { className: 'badge lead', textContent: '그룹장' }),
+            el('b', { textContent: g.leader || '미정' }),
+            el('span', { className: 'spacer' }),
+            el('span', { className: 'badge', textContent: '핑' }),
+            ping,
+          ),
+        );
+
         if (editing.has(g.id)) {
           const place = el('select');
           fillSelect(place, placeOptions(), g.place);
@@ -513,7 +580,10 @@
           time.onchange = () => time.value && update(g, { time: time.value });
           const del = el('button', { className: 'small danger', textContent: '모집 삭제' });
           del.onclick = () => confirm(`${g.place} ${g.dan}단 모집을 삭제할까요? 신청한 사람도 함께 지워집니다.`) && fs.deleteDoc(ref(g.id)).catch(fail);
-          c.append(el('div', { className: 'gedit' }, place, dan, date, mode, time, el('span', { className: 'spacer' }), del));
+          const lead = el('input', { type: 'text', value: g.leader || '', maxLength: 16, placeholder: '그룹장 닉네임' });
+          lead.style.width = '130px';
+          lead.onchange = () => update(g, { leader: lead.value.trim() });
+          c.append(el('div', { className: 'gedit' }, place, dan, date, mode, time, lead, el('span', { className: 'spacer' }), del));
         }
 
         for (const k of keys) {
@@ -525,14 +595,25 @@
           const who = el('div', { className: 'who' + (s.name ? ' taken' : '') });
           if (s.name) {
             const x = el('button', { className: 'small danger', textContent: '취소' });
-            x.onclick = () => confirm(`${s.name} 님의 신청을 취소할까요?`) && update(g, { [`slots.${k}.name`]: '' });
-            who.append(el('span', { className: 'nm', textContent: s.name }), x);
+            x.onclick = () =>
+              confirm(`${s.name} 님의 신청을 취소할까요?`) &&
+              update(g, { [`slots.${k}.name`]: '', ...(g.ping === k ? { ping: '' } : {}) });
+            const left = el('span', { className: 'left' }, el('span', { className: 'nm', textContent: s.name }));
+            if (g.leader && s.name === g.leader) left.append(el('span', { className: 'badge lead', textContent: '그룹장' }));
+            if (pingKey === k) left.append(el('span', { className: 'badge', textContent: '핑' }));
+            who.append(left, x);
           } else {
             const b = el('button', { className: 'small primary', textContent: '신청' });
             b.onclick = () => apply(g, k);
             who.append(el('span', { className: 'empty', textContent: '비어 있음' }), b);
           }
-          c.append(el('div', { className: 'slot' }, role, who));
+          if (isDeal(s.role)) {
+            const dir = el('select', { className: 'dirsel' });
+            dir.setAttribute('aria-label', '몰이 방향');
+            fillSelect(dir, DIRS, s.dir || '');
+            dir.onchange = () => update(g, { [`slots.${k}.dir`]: dir.value });
+            c.append(el('div', { className: 'slot dir' }, role, dir, who));
+          } else c.append(el('div', { className: 'slot' }, role, who));
         }
         return c;
       }
