@@ -72,29 +72,12 @@ service cloud.firestore {
                     && request.resource.data.type == 'private';
       allow delete: if owner();
 
-      function slotOk(k) {
-        let o = resource.data.slots[k];
-        let n = request.resource.data.slots[k];
-        return n == o
-          || (o.get('name', '') == ''
-              && n.role == o.role
-              && n.uid == request.auth.uid
-              && n.name is string && n.name.size() > 0 && n.name.size() <= 16)
-          || (o.get('uid', '') == request.auth.uid
-              && n.role == o.role
-              && (n.uid == request.auth.uid || (n.uid == '' && n.name == '')));
-      }
-      function slotFine(k) { return !(k in resource.data.slots) || slotOk(k); }
-
-      allow update: if (owner() && request.resource.data.ownerUid == resource.data.ownerUid)
-                    || (request.auth != null
-                        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['slots', 'ping'])
-                        && (request.resource.data.ping == resource.data.ping || request.resource.data.ping == '')
-                        && request.resource.data.slots.keys().hasOnly(resource.data.slots.keys())
-                        && request.resource.data.slots.size() == resource.data.slots.size()
-                        && slotFine('s0') && slotFine('s1') && slotFine('s2') && slotFine('s3')
-                        && slotFine('s4') && slotFine('s5') && slotFine('s6') && slotFine('s7')
-                        && slotFine('s8') && slotFine('s9') && slotFine('s10') && slotFine('s11'));
+      // 수정: 이 문서의 위치를 안다는 것은 비밀번호를 안다는 뜻이므로, 로그인한 멤버 누구나
+      // 시간·요일·인원을 바꿀 수 있다. 파티장 바꿔치기와 종류 변경만 막는다.
+      allow update: if request.auth != null
+                    && request.resource.data.ownerUid == resource.data.ownerUid
+                    && request.resource.data.type == resource.data.type
+                    && request.resource.data.stub == resource.data.stub;
 
       // 요일 투표. 각자 자기 표만 쓸 수 있다.
       match /votes/{uid} {

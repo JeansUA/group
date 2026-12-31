@@ -260,6 +260,17 @@
         border-color: var(--accent);
         color: #fff;
       }
+      .filter {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 6px;
+        margin: 4px 0 10px;
+      }
+      .pill.cut {
+        background: #f6d9a8;
+        color: #5a3a00;
+      }
       .votebox {
         margin: 10px 0 4px;
         padding: 10px;
@@ -663,6 +674,10 @@
             >연탐
             <select id="nRounds"></select>
           </label>
+          <label id="nCutBox"
+            >투력컷
+            <select id="nCut"></select>
+          </label>
           <label id="nRenewBox" hidden
             >갱신
             <select id="nRenew">
@@ -689,6 +704,14 @@
         <div class="legend" id="legend"></div>
         <span class="spacer"></span>
         <span class="sub" id="listNote">날짜가 지난 모집은 자동으로 삭제됩니다</span>
+      </div>
+
+      <div class="filter" id="filter">
+        <span class="sub">조건 검색</span>
+        <select id="fPlace" aria-label="사냥터 검색"></select>
+        <select id="fDan" aria-label="단수 검색"></select>
+        <button class="small" id="fReset">초기화</button>
+        <span class="sub" id="fCount"></span>
       </div>
 
       <div class="grid" id="groups"></div>
@@ -792,12 +815,34 @@
       const placeOptions = () => Object.keys(PLACES).map((p) => [p, p]);
       const danOptions = (place) => dansOf(place).map((d) => [String(d), d + '단']);
       const roleOptions = () => ROLES.map((r) => [r.id, r.name]);
+      // 투력컷: 3.0만 ~ 15.0만, 0.5만 단위. 0은 제한 없음.
+      const cutOf = (g) => (Number(g.cut) >= 3 && Number(g.cut) <= 15 ? Number(g.cut) : 0);
+      const cutLabel = (v) => v.toFixed(1) + '만';
+      const cutOptions = () => [['0', '없음'], ...Array.from({ length: 25 }, (_, i) => [String(3 + i * 0.5), cutLabel(3 + i * 0.5)])];
 
       // ---------- 초기 화면 ----------
       $('nick').value = localStorage.getItem('group.nick') || '';
       $('nick').oninput = () => localStorage.setItem('group.nick', $('nick').value.trim());
       fillSelect($('nPlace'), placeOptions());
       fillSelect($('nRounds'), roundOptions(), 1);
+      fillSelect($('nCut'), cutOptions(), 0);
+      // 조건 검색
+      const syncFilterDan = () => {
+        const place = $('fPlace').value;
+        const dans = place ? dansOf(place) : [...KER_DANS, ...DANS];
+        const keep = dans.includes(Number($('fDan').value)) ? $('fDan').value : '';
+        fillSelect($('fDan'), [['', '단수 전체'], ...dans.map((d) => [String(d), d + '단'])], keep);
+      };
+      fillSelect($('fPlace'), [['', '사냥터 전체'], ...placeOptions()], '');
+      syncFilterDan();
+      $('fPlace').onchange = () => (syncFilterDan(), render());
+      $('fDan').onchange = () => render();
+      $('fReset').onclick = () => {
+        $('fPlace').value = '';
+        $('fDan').value = '';
+        syncFilterDan();
+        render();
+      };
       if (INVITE_URL) {
         $('invite').href = INVITE_URL;
         $('invite').hidden = false;
@@ -959,6 +1004,7 @@
               ownerUid: me,
               expireAt: expireAt(at.date),
               ...(rounds > 1 ? { series, round: i + 1, rounds, rest } : {}),
+              cut: Number($('nCut').value) || 0,
               leader,
               ping: '',
               place,
@@ -1015,7 +1061,7 @@
               else if (!edit && cur.slots[key].name) err = '방금 다른 사람이 먼저 신청했습니다';
               else if (edit && !cur.slots[key].name) err = '이미 취소된 신청입니다';
               else if (cls && !dupAllowed(cur) && takenClasses(cur, key).has(cls)) err = `겹직 비허용 모집입니다. '${cls}'은(는) 이미 있습니다.`;
-              else if (edit && !canSlot(cur, cur.slots[key])) err = '내가 넣은 신청만 고칠 수 있습니다';
+              else if (edit && !t._ref && !canSlot(cur, cur.slots[key])) err = '내가 넣은 신청만 고칠 수 있습니다';
               if (err) {
                 if (primary) throw new Error(err);
                 skipped.push(roundNo(t));
@@ -1246,12 +1292,12 @@
           box.append(head, row);
           const lines = t.days.filter((d) => tally.get(d)).map((d) => `${shortDay(d)}: ${tally.get(d).join(', ')}`);
           if (lines.length) box.append(el('div', { className: 'names' }, ...lines.flatMap((l, j) => (j ? [el('br'), l] : [l]))));
-          if (isOwner(st.doc)) {
+          {
             const fix = el('select');
             fix.setAttribute('aria-label', '요일 확정');
             fillSelect(fix, [['', '투표 결과대로'], ...t.days.map((d) => [d, shortDay(d) + ' 로 확정'])], vs.fixed[t.week] || '');
             fix.onchange = () => fs.updateDoc(st.ref, { [`fixed.${t.week}`]: fix.value || fs.deleteField() }).catch(fail);
-            box.append(el('div', { className: 'fix' }, '그룹장 확정', fix));
+            box.append(el('div', { className: 'fix' }, '요일 지정', fix));
           }
         });
         return box;
@@ -1315,6 +1361,7 @@
         $('nDateBox').hidden = $('nRoundsBox').hidden = p;
         $('nRestBox').hidden = p || $('nRounds').value === '1';
         $('nRenewBox').hidden = $('nPwBox').hidden = !p;
+        $('nCutBox').hidden = $('filter').hidden = p;
         form = null;
         if (fs) render();
       }
@@ -1334,8 +1381,13 @@
         );
         const box = $('groups');
         box.replaceChildren();
+        const fp = $('fPlace').value;
+        const fd = $('fDan').value;
+        const shown = list.filter((b) => (!fp || b.docs[0].place === fp) && (!fd || String(b.docs[0].dan) === fd));
+        $('fCount').textContent = fp || fd ? `${shown.length}개 / 전체 ${list.length}개` : '';
         if (!list.length) box.append(el('div', { className: 'none', textContent: '열려 있는 모집이 없습니다. 위에서 새 모집을 만들어 주세요.' }));
-        for (const b of list) box.append(card(b));
+        else if (!shown.length) box.append(el('div', { className: 'none', textContent: '조건에 맞는 모집이 없습니다.' }));
+        for (const b of shown) box.append(card(b));
       }
 
       // 연탐 전체에 같은 변경을 적용한다. fn(탐 문서, 첫 탐에서 몇 탐 뒤인지) → 바꿀 값
@@ -1379,6 +1431,7 @@
             round: r,
             rounds: n,
             rest: restOf(first),
+            cut: cutOf(first),
             leader: first.leader || '',
             ping: '',
             place: first.place,
@@ -1414,6 +1467,8 @@
         };
 
         const owner = isOwner(first);
+        // 비공개 파티는 비밀번호를 아는 멤버 모두가 시간·요일·인원을 바꿀 수 있다. 사냥터·이름·삭제는 파티장만.
+        const manage = owner || !!b.priv;
         const editBtn = el('button', { className: 'small', textContent: editing.has(b.key) ? '닫기' : '수정' });
         editBtn.onclick = (e) => {
           e.stopPropagation();
@@ -1427,9 +1482,10 @@
           el('h3', { textContent: b.priv ? `${first.leader || '?'}의 ${first.place} 파티` : first.place }),
           el('span', { className: 'pill', textContent: first.dan + '단' }),
           ...(hasPull(first.place) ? [el('span', { className: 'pill', textContent: pullOf(first) === 1 ? '한몰' : '두몰' })] : []),
+          ...(!b.priv && cutOf(first) ? [el('span', { className: 'pill cut', textContent: `투력 ${cutLabel(cutOf(first))}↑` })] : []),
           el('span', { className: 'pill' + (full ? ' ok' : ''), textContent: full ? '마감' : `${filled}/${total}` }),
           el('span', { className: 'spacer' }),
-          ...(isOpen && owner ? [editBtn] : []),
+          ...(isOpen && manage ? [editBtn] : []),
         );
         head.setAttribute('role', 'button');
         head.setAttribute('tabindex', '0');
@@ -1489,7 +1545,7 @@
         ping.setAttribute('aria-label', '핑 담당');
         fillSelect(ping, [['', '미정'], ...keys.filter((k) => g.slots[k].name).map((k) => [k, g.slots[k].name])], pingKey);
         ping.onchange = () => update(g, { ping: ping.value });
-        ping.disabled = !owner;
+        ping.disabled = !manage;
         c.append(
           el(
             'div',
@@ -1502,7 +1558,7 @@
           ),
         );
 
-        if (editing.has(b.key) && owner) {
+        if (editing.has(b.key) && manage) {
           const place = el('select');
           fillSelect(place, placeOptions(), first.place);
           place.onchange = () =>
@@ -1560,6 +1616,11 @@
           renew.onchange = () => updateAll(b, () => ({ renew: renew.value }));
           renew.hidden = !b.priv;
           if (b.priv) date.hidden = rsel.hidden = true;
+          const cut = el('select');
+          cut.setAttribute('aria-label', '투력컷');
+          fillSelect(cut, cutOptions().map(([v, l]) => [v, '투력컷 ' + l]), cutOf(first));
+          cut.onchange = () => updateAll(b, () => ({ cut: Number(cut.value) || 0 }));
+          cut.hidden = !!b.priv;
           const del = el('button', { className: 'small danger', textContent: '모집 삭제' });
           del.onclick = () => {
             if (!confirm(`${first.place} ${first.dan}단 모집을 삭제할까요?${multi ? ' 모든 탐이 지워지고,' : ''} 신청한 사람도 함께 지워집니다.`)) return;
@@ -1574,7 +1635,8 @@
           const lead = el('input', { type: 'text', value: first.leader || '', maxLength: 16, placeholder: '그룹장 닉네임' });
           lead.style.width = '130px';
           lead.onchange = () => updateAll(b, () => ({ leader: lead.value.trim() }));
-          c.append(el('div', { className: 'gedit' }, place, dan, pull, dup, date, mode, time, rsel, rest, renew, lead, el('span', { className: 'spacer' }), del));
+          if (b.priv && !owner) place.hidden = lead.hidden = renew.hidden = del.hidden = true;
+          c.append(el('div', { className: 'gedit' }, place, dan, pull, dup, cut, date, mode, time, rsel, rest, renew, lead, el('span', { className: 'spacer' }), del));
         }
 
         const priests = keys.filter((k) => g.slots[k].role === 'priest');
@@ -1587,8 +1649,8 @@
           if (s.role === 'priest' && priests.length > 1)
             role.selectedOptions[0].textContent = k === mainPriest ? '직자 (main)' : '직자 (sub)';
           role.onchange = () => update(g, { [`slots.${k}.role`]: role.value });
-          role.disabled = !owner;
-          const mine = canSlot(g, s);
+          role.disabled = !manage;
+          const mine = manage || canSlot(g, s);
           const who = el('div', { className: 'who' + (s.name ? ' taken' : '') });
           const openForm = (edit) => {
             form = { gid: g.id, key: k, edit, all: true, name: edit ? s.name : $('nick').value.trim(), cls: edit ? clsOf(s) : '' };
@@ -1618,7 +1680,7 @@
             dir.setAttribute('aria-label', '몰이 방향');
             fillSelect(dir, DIRS, s.dir || '');
             dir.onchange = () => update(g, { [`slots.${k}.dir`]: dir.value });
-            dir.disabled = !(owner || (s.name && mine));
+            dir.disabled = !(manage || (s.name && mine));
             c.append(el('div', { className: 'slot dir' }, role, dir, who));
           } else c.append(el('div', { className: 'slot' }, role, who));
 
