@@ -260,6 +260,25 @@
         border-color: var(--accent);
         color: #fff;
       }
+      /* 목록에서 파티를 누르면 뜨는 창 */
+      .modal {
+        position: fixed;
+        inset: 0;
+        z-index: 20;
+        overflow-y: auto;
+        padding: 16px 10px 40px;
+        background: rgba(0, 0, 0, 0.55);
+      }
+      .modalbox {
+        max-width: 560px;
+        margin: 0 auto;
+      }
+      .modalbox .group {
+        box-shadow: 0 10px 40px rgba(0, 0, 0, 0.35);
+      }
+      .group.closed {
+        cursor: pointer;
+      }
       .filter {
         display: flex;
         flex-wrap: wrap;
@@ -715,6 +734,7 @@
       </div>
 
       <div class="grid" id="groups"></div>
+      <div class="modal" id="modal" hidden><div class="modalbox" id="modalbox"></div></div>
     </div>
 
     <script type="module">
@@ -1339,13 +1359,21 @@
       }
       function renderPrivate(box) {
         if (privDenied)
-          return box.append(el('div', { className: 'none', textContent: '비공개 파티를 쓰려면 Firebase 규칙을 새로 게시해야 합니다.' }));
+          return void box.append(el('div', { className: 'none', textContent: '비공개 파티를 쓰려면 Firebase 규칙을 새로 게시해야 합니다.' }));
         const list = [...stubs].sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
         if (!list.length) box.append(el('div', { className: 'none', textContent: '비공개 파티가 없습니다. 위에서 만들어 주세요.' }));
+        let opened = null;
         for (const stub of list) {
           const st = priv.get(stub.id);
-          box.append(st?.doc ? card(privateBundle(stub, st)) : lockedCard(stub));
+          if (!st?.doc) {
+            box.append(lockedCard(stub));
+            continue;
+          }
+          const b = privateBundle(stub, st);
+          box.append(card(b, false));
+          if (open.has(b.key)) opened = b;
         }
+        return opened;
       }
       function setView(v) {
         view = v;
@@ -1372,7 +1400,7 @@
       function render() {
         if (view === 'private') {
           $('groups').replaceChildren();
-          return renderPrivate($('groups'));
+          return showModal(renderPrivate($('groups')));
         }
         const now = today();
         const at = (b) => b.docs[0].date + (b.docs[0].time === 'moba' ? '99' : b.docs[0].time);
@@ -1387,7 +1415,8 @@
         $('fCount').textContent = fp || fd ? `${shown.length}개 / 전체 ${list.length}개` : '';
         if (!list.length) box.append(el('div', { className: 'none', textContent: '열려 있는 모집이 없습니다. 위에서 새 모집을 만들어 주세요.' }));
         else if (!shown.length) box.append(el('div', { className: 'none', textContent: '조건에 맞는 모집이 없습니다.' }));
-        for (const b of shown) box.append(card(b));
+        for (const b of shown) box.append(card(b, false));
+        showModal(list.find((b) => open.has(b.key)));
       }
 
       // 연탐 전체에 같은 변경을 적용한다. fn(탐 문서, 첫 탐에서 몇 탐 뒤인지) → 바꿀 값
@@ -1450,7 +1479,29 @@
           .catch(fail);
       }
 
-      function card(b) {
+      // 선택한 파티를 창으로 띄운다. 목록의 카드는 항상 접힌 요약이다.
+      function closeModal() {
+        open.clear();
+        form = null;
+        render();
+      }
+      function showModal(b) {
+        const m = $('modal');
+        if (!b) {
+          m.hidden = true;
+          document.body.style.overflow = '';
+          return;
+        }
+        const top = m.hidden ? 0 : m.scrollTop;
+        $('modalbox').replaceChildren(card(b, true));
+        m.hidden = false;
+        document.body.style.overflow = 'hidden';
+        m.scrollTop = top;
+      }
+      $('modal').onclick = (e) => e.target === $('modal') && closeModal();
+      document.addEventListener('keydown', (e) => e.key === 'Escape' && !$('modal').hidden && closeModal());
+
+      function card(b, asOpen) {
         const first = b.docs[0];
         const multi = b.docs.length > 1 || roundsOf(first) > 1;
         const idx = Math.min(tab.get(b.key) || 0, b.docs.length - 1);
@@ -1459,10 +1510,12 @@
         const total = b.docs.reduce((n, d) => n + slotKeys(d).length, 0);
         const filled = b.docs.reduce((n, d) => n + filledOf(d), 0);
         const full = b.docs.every(isFull);
-        const isOpen = open.has(b.key);
+        const isOpen = !!asOpen;
         const c = el('section', { className: 'group' + (full ? ' full' : '') + (isOpen ? '' : ' closed') });
         const toggle = () => {
-          isOpen ? open.delete(b.key) : open.add(b.key);
+          open.clear();
+          if (!isOpen) open.add(b.key);
+          form = null;
           render();
         };
 
@@ -1478,7 +1531,7 @@
         const head = el(
           'div',
           { className: 'ghead' },
-          el('span', { className: 'chev', textContent: isOpen ? '▼' : '▶' }),
+          el('span', { className: 'chev', textContent: isOpen ? '✕' : '▶' }),
           el('h3', { textContent: b.priv ? `${first.leader || '?'}의 ${first.place} 파티` : first.place }),
           el('span', { className: 'pill', textContent: first.dan + '단' }),
           ...(hasPull(first.place) ? [el('span', { className: 'pill', textContent: pullOf(first) === 1 ? '한몰' : '두몰' })] : []),
@@ -1497,7 +1550,7 @@
         when.append(first.time === 'moba' ? el('span', { className: 'pill moba', textContent: '모바출' }) : first.time);
         if (multi) when.append(' ', el('span', { className: 'pill rounds', textContent: `연탐 ${roundsOf(first)}회` }));
         if (multi && first.time !== 'moba') when.append(` · 쉬는시간 ${restOf(first)}분`);
-        if (isOpen) when.append(' · ', dupAllowed(first) ? '겹직 허용' : '겹직 비허용');
+        when.append(' · ', dupAllowed(first) ? '겹직 허용' : '겹직 비허용');
         c.append(when);
         if (b.vs && isOpen && b.vs.targets.length) c.append(voteBox(b, b.vs));
         const roundLabel = (d) => `${roundNo(d)}탐` + (d.time === 'moba' ? '' : ' ' + d.time);
