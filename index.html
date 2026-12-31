@@ -812,7 +812,7 @@
       </div>
 
       <div class="grid" id="groups"></div>
-      <div class="sub" style="text-align: center; margin-top: 18px">버전 0101-i</div>
+      <div class="sub" style="text-align: center; margin-top: 18px">버전 0101-j</div>
       <div class="modal" id="modal" hidden><div class="modalbox" id="modalbox"></div></div>
     </div>
 
@@ -1565,8 +1565,10 @@
       };
       function publicRow(b) {
         const first = b.docs[0];
-        const total = b.docs.reduce((n, d) => n + slotKeys(d).length, 0);
-        const filled = b.docs.reduce((n, d) => n + filledOf(d), 0);
+        // 연탐은 파티 창에서 고른 탐(기본 1탐)의 인원을 보여 준다.
+        const selIdx = Math.min(tab.get(b.key) || 0, b.docs.length - 1);
+        const sel = b.docs[selIdx];
+        const countText = `${b.docs.length > 1 ? selIdx + 1 + '탐 ' : ''}${filledOf(sel)}/${slotKeys(sel).length}`;
         const full = b.docs.every(isFull);
         const conds = [
           ...(hasPull(first.place) ? [pullOf(first) === 1 ? '한몰' : '두몰'] : []),
@@ -1577,7 +1579,7 @@
         return {
           cls: full ? 'full' : '',
           onclick: () => openParty(b.key),
-          cells: [first.place, first.dan + '단', `${dayLabel(first.date)} ${first.time === 'moba' ? '모바출' : first.time}`, conds.join(' · ') || '-', full ? '마감' : countCell([b.docs[Math.min(tab.get(b.key) || 0, b.docs.length - 1)]], `${filled}/${total}`), first.leader || '-'],
+          cells: [first.place, first.dan + '단', `${dayLabel(first.date)} ${first.time === 'moba' ? '모바출' : first.time}`, conds.join(' · ') || '-', full ? '마감' : countCell([sel], countText), first.leader || '-'],
         };
       }
 
