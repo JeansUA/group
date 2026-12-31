@@ -65,7 +65,8 @@ function snapshot(g) {
     pull: g.pull === 1 ? 1 : 2,
     date: String(g.date || ''),
     time: String(g.time || ''),
-    rounds: Math.min(6, Math.max(1, Number(g.rounds) || 1)),
+    // 연탐은 탐마다 문서가 따로다. series가 있을 때만 몇 탐인지 표시한다.
+    round: g.series ? Math.min(6, Math.max(1, Number(g.round) || 1)) : 0,
     leader: String(g.leader || '').slice(0, 24),
     createdAt: Number(g.createdAt) || 0,
     slots,
@@ -85,8 +86,8 @@ const slotKeys = (s) => Object.keys(s.slots).sort((a, b) => Number(a.slice(1)) -
 const members = (s) => slotKeys(s).map((k) => s.slots[k].name).filter(Boolean);
 const count = (s) => `${members(s).length}/${slotKeys(s).length}`;
 function title(s, now) {
-  const pull = s.place === '티크마' ? '' : s.pull === 1 ? ' 한몰' : ' 두몰';
-  return `**${s.place} ${s.dan}단${pull}** · ${dayLabel(s.date, now)} ${timeLabel(s.time)}${s.rounds > 1 ? ` · 연탐 ${s.rounds}회` : ''}`;
+  const pull = s.place !== '멘크마' ? '' : s.pull === 1 ? ' 한몰' : ' 두몰';
+  return `**${s.place} ${s.dan}단${pull}${s.round ? ` ${s.round}탐` : ''}** · ${dayLabel(s.date, now)} ${timeLabel(s.time)}`;
 }
 
 // 지난 상태(prev)와 지금 상태(cur)를 비교해 디스코드에 올릴 줄들을 만든다.
@@ -94,12 +95,14 @@ function describe(prev, cur, now) {
   if (!prev && !cur) return [];
   if (!prev) {
     // 처음 보는 모집. 방금 만든 것만 "새 모집"으로 알리고, 오래된 것은 조용히 기억만 한다.
-    if (now - cur.createdAt > 5 * 60 * 1000) return [];
+    // 연탐의 2탐부터는 1탐이 대표로 알리므로 조용히 기억만 한다.
+    if (now - cur.createdAt > 5 * 60 * 1000 || cur.round > 1) return [];
     const lines = [`🆕 새 모집 ${title(cur, now)} — 그룹장 ${cur.leader || '미정'} (${count(cur)})`];
     return lines;
   }
   if (!cur) {
     const who = members(prev);
+    if (prev.round > 1 && !who.length) return [];
     return [`🗑️ 모집 삭제 ${title(prev, now)}` + (who.length ? ` — 신청자: ${who.join(', ')}` : '')];
   }
   const head = title(cur, now);
@@ -107,12 +110,12 @@ function describe(prev, cur, now) {
   const changed = [];
   if (prev.place !== cur.place) changed.push(`사냥터 ${prev.place} → ${cur.place}`);
   if (prev.dan !== cur.dan) changed.push(`단수 ${prev.dan}단 → ${cur.dan}단`);
-  if (prev.pull !== cur.pull && cur.place !== '티크마') changed.push(cur.pull === 1 ? '한몰로 변경' : '두몰로 변경');
+  if (prev.pull !== cur.pull && cur.place === '멘크마') changed.push(cur.pull === 1 ? '한몰로 변경' : '두몰로 변경');
   if (prev.date !== cur.date) changed.push(`날짜 ${dayLabel(prev.date, now)} → ${dayLabel(cur.date, now)}`);
   if (prev.time !== cur.time) changed.push(`시간 ${timeLabel(prev.time)} → ${timeLabel(cur.time)}`);
-  if ((prev.rounds || 1) !== cur.rounds) changed.push(`연탐 ${prev.rounds || 1}회 → ${cur.rounds}회`);
   if (prev.leader !== cur.leader) changed.push(`그룹장 ${prev.leader || '미정'} → ${cur.leader || '미정'}`);
-  if (changed.length) lines.push(`✏️ 모집 변경 ${head} — ${changed.join(', ')}`);
+  // 일정·구성 변경은 연탐 전체에 한꺼번에 적용되므로 1탐(또는 단독 모집)만 대표로 알린다.
+  if (changed.length && cur.round <= 1) lines.push(`✏️ 모집 변경 ${head} — ${changed.join(', ')}`);
 
   for (const k of slotKeys(cur)) {
     const before = prev.slots[k]?.name || '';

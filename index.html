@@ -192,11 +192,49 @@
         background: #dbe7fb;
         color: #1d3f7a;
       }
-      .roundline {
-        margin-top: 4px;
-        font-size: 13px;
+      .rlabel {
+        margin: 8px 0 -2px;
+        font-size: 12.5px;
         color: #5b574d;
-        line-height: 1.7;
+        cursor: pointer;
+      }
+      .tabs {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin: 10px 0 4px;
+      }
+      .tabbtn {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 1px;
+        padding: 5px 10px;
+        border: 1px solid #d9d3c4;
+        border-radius: 10px;
+        background: #fff;
+        font-size: 12.5px;
+        line-height: 1.25;
+        cursor: pointer;
+      }
+      .tabbtn span {
+        font-size: 11.5px;
+        color: #6b665b;
+      }
+      .tabbtn.done {
+        background: #dff3e4;
+      }
+      .tabbtn.on {
+        border-color: #2b2a27;
+        box-shadow: inset 0 0 0 1px #2b2a27;
+      }
+      .allrounds {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        flex-basis: 100%;
+        font-size: 12.5px;
+        color: #5b574d;
       }
       .pill.moba {
         background: #2b2a27;
@@ -486,6 +524,13 @@
             >연탐
             <select id="nRounds"></select>
           </label>
+          <label id="nRestBox" hidden
+            >쉬는시간
+            <select id="nRest">
+              <option value="5">5분</option>
+              <option value="10" selected>10분</option>
+            </select>
+          </label>
           <button class="primary" id="create">모집 만들기</button>
         </div>
       </div>
@@ -533,28 +578,29 @@
       const KER_DANS = Array.from({ length: 20 }, (_, i) => i + 1);
       const dansOf = (place) => (place === '멘케르' || place === '드케르' ? KER_DANS : DANS);
       const defaultDan = (place) => (dansOf(place) === DANS ? 85 : 1);
-      // 연탐(연속 사냥): 한 탐이 끝나고 다음 탐이 시작되기까지의 간격(분)과 고를 수 있는 최대 횟수.
-      const ROUND_GAP = 70;
+      // 연탐(연속 사냥): 탐마다 문서를 하나씩 만들어 멤버를 따로 받는다. 같은 연탐은 series 값이 같다.
+      // 다음 탐 시작 = 앞 탐 시작 + 사냥 60분 + 쉬는 시간(5분 또는 10분).
+      const HUNT_MIN = 60;
       const MAX_ROUNDS = 6;
-      const roundsOf = (g) => Math.min(MAX_ROUNDS, Math.max(1, Number(g.rounds) || 1));
+      const clampRounds = (n) => Math.min(MAX_ROUNDS, Math.max(1, Number(n) || 1));
+      const roundsOf = (g) => (g.series ? clampRounds(g.rounds) : 1);
+      const roundNo = (g) => (g.series ? clampRounds(g.round) : 1);
+      const restOf = (g) => (Number(g.rest) === 5 ? 5 : 10);
       const roundOptions = () => Array.from({ length: MAX_ROUNDS }, (_, i) => [String(i + 1), i ? `연탐 ${i + 1}회` : '1탐만']);
+      const REST_OPTIONS = [['5', '쉬는시간 5분'], ['10', '쉬는시간 10분']];
       const startMin = (time) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
       const pad2 = (n) => String(n).padStart(2, '0');
-      // 각 탐의 시작 시각. 19:20 3회 → ['19:20', '20:30', '21:40']
-      const roundTimes = (time, rounds) =>
-        Array.from({ length: rounds }, (_, i) => {
-          const m = (startMin(time) + i * ROUND_GAP) % 1440;
-          return pad2(Math.floor(m / 60)) + ':' + pad2(m % 60);
-        });
-      // 마지막 탐이 시작되는 날짜. 자정을 넘기는 연탐은 다음 날까지 모집이 남아 있어야 한다.
-      function endDate(date, time, rounds) {
-        if (time === 'moba' || !/^\d{2}:\d{2}$/.test(time || '')) return date;
-        const over = Math.floor((startMin(time) + (rounds - 1) * ROUND_GAP) / 1440);
-        if (!over) return date;
-        const [y, m, d] = date.split('-').map(Number);
-        return new Date(Date.UTC(y, m - 1, d + over)).toISOString().slice(0, 10);
+      // 기준 탐에서 step탐 뒤의 날짜와 시작 시각. 자정을 넘기면 날짜도 넘어간다.
+      function roundSchedule(date, time, rest, step) {
+        if (time === 'moba' || !/^\d{2}:\d{2}$/.test(time || '') || !step) return { date, time };
+        const total = startMin(time) + step * (HUNT_MIN + rest);
+        const m = ((total % 1440) + 1440) % 1440;
+        const [y, mo, d] = date.split('-').map(Number);
+        return {
+          date: new Date(Date.UTC(y, mo - 1, d + Math.floor(total / 1440))).toISOString().slice(0, 10),
+          time: pad2(Math.floor(m / 60)) + ':' + pad2(m % 60),
+        };
       }
-      const lastDay = (g) => endDate(g.date, g.time, roundsOf(g));
       const DAYS = ['일', '월', '화', '수', '목', '금', '토'];
 
       const $ = (id) => document.getElementById(id);
@@ -608,7 +654,8 @@
       }
       $('nDate').value = today();
       $('nDate').min = today();
-      const hasPull = (place) => place !== '티크마';
+      const hasPull = (place) => place === '멘크마';
+      $('nRounds').onchange = () => ($('nRestBox').hidden = $('nRounds').value === '1');
       const syncPull = () => {
         const place = $('nPlace').value;
         $('nPullBox').hidden = !hasPull(place);
@@ -668,7 +715,7 @@
         if (!NOTIFY_URL) return;
         fetch(NOTIFY_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id }), keepalive: true }).catch(() => {});
       }
-      const NOTIFY_FIELDS = /^(place|dan|pull|date|time|rounds|leader|slots\.s\d+\.name)$/;
+      const NOTIFY_FIELDS = /^(place|dan|pull|date|time|leader|slots\.s\d+\.name)$/;
 
       // 날짜가 지난 모집 삭제. 기기 시계가 틀려도 지워지지 않도록 서버 시각(한국 시간)으로만 판단한다.
       // 서버 시각을 못 받으면 아무것도 지우지 않는다.
@@ -683,18 +730,18 @@
       function purgePast() {
         if (!serverToday || !fs) return;
         for (const g of groups)
-          if (/^\d{4}-\d{2}-\d{2}$/.test(g.date || '') && lastDay(g) < serverToday) fs.deleteDoc(ref(g.id)).catch(() => {});
+          if (/^\d{4}-\d{2}-\d{2}$/.test(g.date || '') && g.date < serverToday) fs.deleteDoc(ref(g.id)).catch(() => {});
       }
       loadServerToday().then(purgePast);
 
       const DIRS = [['', '몰이'], ...Array.from({ length: 12 }, (_, i) => [String(i + 1), `${i + 1}시`])];
       const PULLS = [['1', '한몰'], ['2', '두몰']];
       const pullOf = (g) => (g.pull === 1 ? 1 : 2);
-      // 몰이 방향을 고르는 자리: 티크마는 없음. 두몰은 격수 계열만, 한몰은 메인 직자와 기사를 뺀 전원.
+      // 몰이 방향을 고르는 자리: 티크마는 없음. 멘크마 한몰은 메인 직자와 기사를 뺀 전원, 그 밖에는 격수 계열만.
       function needsDir(g, key, mainPriest) {
         if (g.place === '티크마') return false;
         const role = g.slots[key].role;
-        if (pullOf(g) === 1) return key !== mainPriest && !['knight', 'knightbard', 'bardknight'].includes(role);
+        if (hasPull(g.place) && pullOf(g) === 1) return key !== mainPriest && !['knight', 'knightbard', 'bardknight'].includes(role);
         return role === 'deal' || role === 'magedeal';
       }
       // 권한: 모집을 만든 기기(그룹장)는 전부, 그 밖에는 자기가 넣은 신청만 고칠 수 있다.
@@ -724,32 +771,40 @@
           return;
         }
         const place = $('nPlace').value;
-        const slots = {};
-        PLACES[place].forEach((role, i) => (slots['s' + i] = { role, name: '', cls: '', dir: '', uid: '' }));
+        const emptySlots = () => Object.fromEntries(PLACES[place].map((role, i) => ['s' + i, { role, name: '', cls: '', dir: '', uid: '' }]));
         const date = $('nDate').value || today();
         const time = $('nTimeMode').value === 'moba' ? 'moba' : $('nTime').value || '21:00';
-        const rounds = Number($('nRounds').value) || 1;
-        const g = {
-          type: 'group',
-          ownerUid: me,
-          expireAt: expireAt(endDate(date, time, rounds)),
-          rounds,
-          leader,
-          ping: '',
-          place,
-          dan: Number($('nDan').value),
-          pull: Number($('nPull').value),
-          dup: $('nDup').value === '1',
-          date,
-          time,
-          slots,
-          createdAt: Date.now(),
-        };
+        const rounds = clampRounds($('nRounds').value);
+        const rest = Number($('nRest').value) === 5 ? 5 : 10;
+        const series = 'g_' + uid();
+        const createdAt = Date.now();
         try {
-          const id = 'g_' + uid();
-          open.add(id);
-          await fs.setDoc(ref(id), g);
-          notify(id);
+          open.add(series);
+          const batch = fs.writeBatch(col.firestore);
+          const ids = [];
+          for (let i = 0; i < rounds; i++) {
+            const at = roundSchedule(date, time, rest, i);
+            const id = i ? `${series}_${i + 1}` : series;
+            ids.push(id);
+            batch.set(ref(id), {
+              type: 'group',
+              ownerUid: me,
+              expireAt: expireAt(at.date),
+              ...(rounds > 1 ? { series, round: i + 1, rounds, rest } : {}),
+              leader,
+              ping: '',
+              place,
+              dan: Number($('nDan').value),
+              pull: hasPull(place) ? Number($('nPull').value) : 2,
+              dup: $('nDup').value === '1',
+              date: at.date,
+              time: at.time,
+              slots: emptySlots(),
+              createdAt,
+            });
+          }
+          await batch.commit();
+          ids.forEach(notify);
         } catch (e) {
           fail(e);
         }
@@ -766,7 +821,7 @@
 
       // 신청 또는 신청 내용 수정. form = { gid, key, name, cls, edit }
       let form = null;
-      async function submitForm(g) {
+      async function submitForm(g, b) {
         const { key, edit } = form;
         const name = form.name.trim().slice(0, 16);
         const options = classesFor(g.slots[key].role);
@@ -775,19 +830,37 @@
         if (options && !cls) return alert('직업을 골라 주세요.');
         if (!edit && slotKeys(g).some((k) => g.slots[k].name === name) && !confirm('이 그룹에 이미 같은 아이디가 있습니다. 한 자리 더 신청할까요?'))
           return;
+        // 연탐에서 "모든 탐에 신청"을 켜면 다른 탐의 같은 자리에도 넣는다. 다른 탐에서 막히면 그 탐만 건너뛴다.
+        const targets = !edit && form.all ? b.docs : [g];
+        const done = [];
+        const skipped = [];
         try {
           await fs.runTransaction(col.firestore, async (tx) => {
-            const cur = (await tx.get(ref(g.id))).data();
-            if (!cur) throw new Error('삭제된 모집입니다');
-            if (!edit && cur.slots[key]?.name) throw new Error('방금 다른 사람이 먼저 신청했습니다');
-            if (edit && !cur.slots[key]?.name) throw new Error('이미 취소된 신청입니다');
-            if (cls && !dupAllowed(cur) && takenClasses(cur, key).has(cls)) throw new Error(`겹직 비허용 모집입니다. '${cls}'은(는) 이미 있습니다.`);
-            if (edit && !canSlot(cur, cur.slots[key])) throw new Error('내가 넣은 신청만 고칠 수 있습니다');
-            tx.update(ref(g.id), { [`slots.${key}.name`]: name, [`slots.${key}.cls`]: cls, ...(edit ? {} : { [`slots.${key}.uid`]: me }) });
+            done.length = skipped.length = 0;
+            const snaps = [];
+            for (const t of targets) snaps.push([t, (await tx.get(ref(t.id))).data()]);
+            for (const [t, cur] of snaps) {
+              const primary = t.id === g.id;
+              let err = '';
+              if (!cur) err = '삭제된 모집입니다';
+              else if (!cur.slots[key] || (!primary && cur.slots[key].role !== g.slots[key].role)) err = '자리 구성이 다릅니다';
+              else if (!edit && cur.slots[key].name) err = '방금 다른 사람이 먼저 신청했습니다';
+              else if (edit && !cur.slots[key].name) err = '이미 취소된 신청입니다';
+              else if (cls && !dupAllowed(cur) && takenClasses(cur, key).has(cls)) err = `겹직 비허용 모집입니다. '${cls}'은(는) 이미 있습니다.`;
+              else if (edit && !canSlot(cur, cur.slots[key])) err = '내가 넣은 신청만 고칠 수 있습니다';
+              if (err) {
+                if (primary) throw new Error(err);
+                skipped.push(roundNo(t));
+                continue;
+              }
+              tx.update(ref(t.id), { [`slots.${key}.name`]: name, [`slots.${key}.cls`]: cls, ...(edit ? {} : { [`slots.${key}.uid`]: me }) });
+              done.push(t.id);
+            }
           });
           form = null;
           render();
-          notify(g.id);
+          done.forEach(notify);
+          if (skipped.length) alert(`${skipped.map((n) => n + '탐').join(', ')}은 같은 자리가 이미 찼거나 조건이 달라 신청하지 못했습니다. 해당 탐에서 다른 자리를 골라 주세요.`);
           if (!edit && INVITE_URL && !localStorage.getItem('group.inviteSeen')) {
             localStorage.setItem('group.inviteSeen', '1');
             if (confirm('신청했습니다. 변동 알림은 디스코드로 갑니다. 디스코드 초대 화면을 열까요?')) window.open(INVITE_URL, '_blank', 'noopener');
@@ -804,76 +877,169 @@
           .catch(fail);
 
       // ---------- 그리기 ----------
+      const isFull = (g) => slotKeys(g).every((k) => g.slots[k].name);
+      const filledOf = (g) => slotKeys(g).filter((k) => g.slots[k].name).length;
+      // 연탐은 탐마다 문서가 따로이므로 series로 묶어 카드 하나로 보여 준다.
+      function bundles(list) {
+        const map = new Map();
+        for (const g of list) {
+          const key = g.series || g.id;
+          if (!map.has(key)) map.set(key, []);
+          map.get(key).push(g);
+        }
+        return [...map].map(([key, docs]) => ({ key, docs: docs.sort((a, b) => roundNo(a) - roundNo(b)) }));
+      }
+      const tab = new Map();
       function render() {
         const now = today();
-        const isFull = (g) => slotKeys(g).every((k) => g.slots[k].name);
-        const list = groups
-          .filter((g) => lastDay(g) >= now)
-          .sort((a, b) => isFull(a) - isFull(b) || (a.date + (a.time === 'moba' ? '99' : a.time)).localeCompare(b.date + (b.time === 'moba' ? '99' : b.time)) || a.createdAt - b.createdAt);
+        const at = (b) => b.docs[0].date + (b.docs[0].time === 'moba' ? '99' : b.docs[0].time);
+        const list = bundles(groups.filter((g) => g.date >= now)).sort(
+          (a, b) => a.docs.every(isFull) - b.docs.every(isFull) || at(a).localeCompare(at(b)) || a.docs[0].createdAt - b.docs[0].createdAt,
+        );
         const box = $('groups');
         box.replaceChildren();
         if (!list.length) box.append(el('div', { className: 'none', textContent: '열려 있는 모집이 없습니다. 위에서 새 모집을 만들어 주세요.' }));
-        for (const g of list) box.append(card(g));
+        for (const b of list) box.append(card(b));
       }
 
-      function card(g) {
+      // 연탐 전체에 같은 변경을 적용한다. fn(탐 문서, 첫 탐에서 몇 탐 뒤인지) → 바꿀 값
+      function updateAll(b, fn) {
+        const batch = fs.writeBatch(col.firestore);
+        b.docs.forEach((d) => batch.update(ref(d.id), fn(d, roundNo(d) - roundNo(b.docs[0]))));
+        return batch
+          .commit()
+          .then(() => b.docs.forEach((d) => notify(d.id)))
+          .catch(fail);
+      }
+      // 연탐 횟수 변경: 늘리면 마지막 탐과 같은 자리 구성으로 빈 탐을 더하고, 줄이면 뒤쪽 탐을 지운다.
+      function setRounds(b, n) {
+        const first = b.docs[0];
+        const last = b.docs[b.docs.length - 1];
+        if (n < roundNo(first)) return alert('이미 지나간 탐보다 적게 줄일 수는 없습니다.');
+        const drop = b.docs.filter((d) => roundNo(d) > n);
+        const names = drop.flatMap((d) => slotKeys(d).map((k) => d.slots[k].name).filter(Boolean));
+        if (names.length && !confirm(`${drop.map((d) => roundNo(d) + '탐').join(', ')}을 지웁니다. 신청자(${names.join(', ')})도 함께 지워집니다. 계속할까요?`)) return render();
+        const batch = fs.writeBatch(col.firestore);
+        const touched = [];
+        for (const d of b.docs) {
+          touched.push(d.id);
+          if (roundNo(d) > n) batch.delete(ref(d.id));
+          else batch.update(ref(d.id), { series: b.key, round: roundNo(d), rounds: n, rest: restOf(first) });
+        }
+        for (let r = roundNo(last) + 1; r <= n; r++) {
+          const at = roundSchedule(first.date, first.time, restOf(first), r - roundNo(first));
+          const id = `${b.key}_${r}`;
+          touched.push(id);
+          batch.set(ref(id), {
+            type: 'group',
+            ownerUid: me,
+            expireAt: expireAt(at.date),
+            series: b.key,
+            round: r,
+            rounds: n,
+            rest: restOf(first),
+            leader: first.leader || '',
+            ping: '',
+            place: first.place,
+            dan: first.dan,
+            pull: pullOf(first),
+            dup: dupAllowed(first),
+            date: at.date,
+            time: at.time,
+            slots: Object.fromEntries(slotKeys(last).map((k) => [k, { role: last.slots[k].role, name: '', cls: '', dir: '', uid: '' }])),
+            createdAt: first.createdAt || Date.now(),
+          });
+        }
+        batch
+          .commit()
+          .then(() => touched.forEach(notify))
+          .catch(fail);
+      }
+
+      function card(b) {
+        const first = b.docs[0];
+        const multi = b.docs.length > 1 || roundsOf(first) > 1;
+        const idx = Math.min(tab.get(b.key) || 0, b.docs.length - 1);
+        const g = b.docs[idx];
         const keys = slotKeys(g);
-        const filled = keys.filter((k) => g.slots[k].name).length;
-        const full = filled === keys.length;
-        const isOpen = open.has(g.id);
+        const total = b.docs.reduce((n, d) => n + slotKeys(d).length, 0);
+        const filled = b.docs.reduce((n, d) => n + filledOf(d), 0);
+        const full = b.docs.every(isFull);
+        const isOpen = open.has(b.key);
         const c = el('section', { className: 'group' + (full ? ' full' : '') + (isOpen ? '' : ' closed') });
         const toggle = () => {
-          isOpen ? open.delete(g.id) : open.add(g.id);
+          isOpen ? open.delete(b.key) : open.add(b.key);
           render();
         };
 
-        const owner = isOwner(g);
-        const editBtn = el('button', { className: 'small', textContent: editing.has(g.id) ? '닫기' : '수정' });
+        const owner = isOwner(first);
+        const editBtn = el('button', { className: 'small', textContent: editing.has(b.key) ? '닫기' : '수정' });
         editBtn.onclick = (e) => {
           e.stopPropagation();
-          editing.has(g.id) ? editing.delete(g.id) : editing.add(g.id);
+          editing.has(b.key) ? editing.delete(b.key) : editing.add(b.key);
           render();
         };
         const head = el(
-            'div',
-            { className: 'ghead' },
-            el('span', { className: 'chev', textContent: isOpen ? '▼' : '▶' }),
-            el('h3', { textContent: g.place }),
-            el('span', { className: 'pill', textContent: g.dan + '단' }),
-            ...(hasPull(g.place) ? [el('span', { className: 'pill', textContent: pullOf(g) === 1 ? '한몰' : '두몰' })] : []),
-            el('span', { className: 'pill' + (full ? ' ok' : ''), textContent: full ? '마감' : `${filled}/${keys.length}` }),
-            el('span', { className: 'spacer' }),
-            ...(isOpen && owner ? [editBtn] : []),
-          );
+          'div',
+          { className: 'ghead' },
+          el('span', { className: 'chev', textContent: isOpen ? '▼' : '▶' }),
+          el('h3', { textContent: first.place }),
+          el('span', { className: 'pill', textContent: first.dan + '단' }),
+          ...(hasPull(first.place) ? [el('span', { className: 'pill', textContent: pullOf(first) === 1 ? '한몰' : '두몰' })] : []),
+          el('span', { className: 'pill' + (full ? ' ok' : ''), textContent: full ? '마감' : `${filled}/${total}` }),
+          el('span', { className: 'spacer' }),
+          ...(isOpen && owner ? [editBtn] : []),
+        );
         head.setAttribute('role', 'button');
         head.setAttribute('tabindex', '0');
         head.setAttribute('aria-expanded', String(isOpen));
         head.onclick = toggle;
         head.onkeydown = (e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), toggle());
         c.append(head);
-        const when = el('div', { className: 'when' }, dayLabel(g.date) + ' · ');
-        when.append(g.time === 'moba' ? el('span', { className: 'pill moba', textContent: '모바출' }) : g.time);
-        const rounds = roundsOf(g);
-        if (rounds > 1) when.append(' ', el('span', { className: 'pill rounds', textContent: `연탐 ${rounds}회` }));
-        if (isOpen) when.append(' · ', dupAllowed(g) ? '겹직 허용' : '겹직 비허용');
-        const roundLine =
-          isOpen && rounds > 1 && g.time !== 'moba'
-            ? [el('div', { className: 'roundline' }, ...roundTimes(g.time, rounds).flatMap((t, i) => [...(i ? [' → '] : []), el('b', { textContent: `${i + 1}탐 ${t}` })]))]
-            : [];
-        c.append(when, ...roundLine);
+        const when = el('div', { className: 'when' }, dayLabel(first.date) + ' · ');
+        when.append(first.time === 'moba' ? el('span', { className: 'pill moba', textContent: '모바출' }) : first.time);
+        if (multi) when.append(' ', el('span', { className: 'pill rounds', textContent: `연탐 ${roundsOf(first)}회` }));
+        if (multi && first.time !== 'moba') when.append(` · 쉬는시간 ${restOf(first)}분`);
+        if (isOpen) when.append(' · ', dupAllowed(first) ? '겹직 허용' : '겹직 비허용');
+        c.append(when);
+        const roundLabel = (d) => `${roundNo(d)}탐` + (d.time === 'moba' ? '' : ' ' + d.time);
 
         if (!isOpen) {
           when.onclick = toggle;
-          const chips = el('div', { className: 'chips' });
-          chips.onclick = toggle;
-          for (const k of keys) {
-            const s = g.slots[k];
-            const name = ROLES.find((r) => r.id === s.role)?.name ?? s.role;
-            const cls = s.name && clsOf(s);
-            chips.append(el('span', { className: s.name ? 'chip r-' + s.role : 'chip plain', textContent: cls ? `${name}(${cls})` : name }));
+          for (const d of b.docs) {
+            if (multi) {
+              const label = el('div', { className: 'rlabel' }, el('b', { textContent: roundLabel(d) }), ` ${filledOf(d)}/${slotKeys(d).length}`);
+              label.onclick = toggle;
+              c.append(label);
+            }
+            const chips = el('div', { className: 'chips' });
+            chips.onclick = toggle;
+            for (const k of slotKeys(d)) {
+              const s = d.slots[k];
+              const name = ROLES.find((r) => r.id === s.role)?.name ?? s.role;
+              const cls = s.name && clsOf(s);
+              chips.append(el('span', { className: s.name ? 'chip r-' + s.role : 'chip plain', textContent: cls ? `${name}(${cls})` : name }));
+            }
+            c.append(chips);
           }
-          c.append(chips);
           return c;
+        }
+
+        if (multi) {
+          const tabs = el('div', { className: 'tabs' });
+          tabs.setAttribute('role', 'tablist');
+          b.docs.forEach((d, i) => {
+            const t = el('button', { className: 'tabbtn' + (i === idx ? ' on' : '') + (isFull(d) ? ' done' : '') }, el('b', { textContent: roundLabel(d) }), el('span', { textContent: `${filledOf(d)}/${slotKeys(d).length}` }));
+            t.setAttribute('role', 'tab');
+            t.setAttribute('aria-selected', String(i === idx));
+            t.onclick = () => {
+              tab.set(b.key, i);
+              form = null;
+              render();
+            };
+            tabs.append(t);
+          });
+          c.append(tabs);
         }
 
         const pingKey = g.ping && g.slots[g.ping]?.name ? g.ping : '';
@@ -894,56 +1060,72 @@
           ),
         );
 
-        if (editing.has(g.id) && owner) {
+        if (editing.has(b.key) && owner) {
           const place = el('select');
-          fillSelect(place, placeOptions(), g.place);
-          place.onchange = () => {
-            const data = { place: place.value };
-            if (!dansOf(place.value).includes(Number(g.dan))) data.dan = defaultDan(place.value);
-            PLACES[place.value].forEach((role, i) => g.slots['s' + i] && (data[`slots.s${i}.role`] = role));
-            update(g, data);
-          };
+          fillSelect(place, placeOptions(), first.place);
+          place.onchange = () =>
+            updateAll(b, (d) => {
+              const data = { place: place.value };
+              if (!dansOf(place.value).includes(Number(d.dan))) data.dan = defaultDan(place.value);
+              PLACES[place.value].forEach((role, i) => d.slots['s' + i] && (data[`slots.s${i}.role`] = role));
+              return data;
+            });
           const dan = el('select');
-          fillSelect(dan, danOptions(g.place), g.dan);
-          dan.onchange = () => update(g, { dan: Number(dan.value) });
+          fillSelect(dan, danOptions(first.place), first.dan);
+          dan.onchange = () => updateAll(b, () => ({ dan: Number(dan.value) }));
           const pull = el('select');
-          fillSelect(pull, PULLS, pullOf(g));
-          pull.onchange = () => update(g, { pull: Number(pull.value) });
-          pull.hidden = !hasPull(g.place);
+          fillSelect(pull, PULLS, pullOf(first));
+          pull.onchange = () => updateAll(b, () => ({ pull: Number(pull.value) }));
+          pull.hidden = !hasPull(first.place);
           const dup = el('select');
-          fillSelect(dup, [['1', '겹직 허용'], ['0', '겹직 비허용']], dupAllowed(g) ? '1' : '0');
-          dup.onchange = () => update(g, { dup: dup.value === '1' });
-          const date = el('input', { type: 'date', value: g.date });
+          fillSelect(dup, [['1', '겹직 허용'], ['0', '겹직 비허용']], dupAllowed(first) ? '1' : '0');
+          dup.onchange = () => updateAll(b, () => ({ dup: dup.value === '1' }));
+          // 일정은 지금 남아 있는 첫 탐을 기준으로 뒤 탐들을 다시 계산한다.
+          const reschedule = (dt, tm, rest) =>
+            updateAll(b, (d, step) => {
+              const at = roundSchedule(dt, tm, rest, step);
+              return { date: at.date, time: at.time, expireAt: expireAt(at.date), ...(d.series ? { rest } : {}) };
+            });
+          const date = el('input', { type: 'date', value: first.date });
           date.min = today();
           date.onchange = () => {
             if (!date.value) return;
             if (date.value < today()) {
               alert('지난 날짜로는 바꿀 수 없습니다.');
-              date.value = g.date;
+              date.value = first.date;
               return;
             }
-            update(g, { date: date.value, expireAt: expireAt(endDate(date.value, g.time, rounds)) });
+            reschedule(date.value, first.time, restOf(first));
           };
           const mode = el('select');
-          fillSelect(mode, [['time', '시간 지정'], ['moba', '모바출']], g.time === 'moba' ? 'moba' : 'time');
-          const time = el('input', { type: 'time', value: g.time === 'moba' ? '21:00' : g.time, step: 300, hidden: g.time === 'moba' });
-          const setTime = (t) => update(g, { time: t, expireAt: expireAt(endDate(g.date, t, rounds)) });
-          mode.onchange = () => setTime(mode.value === 'moba' ? 'moba' : time.value || '21:00');
-          time.onchange = () => time.value && setTime(time.value);
+          fillSelect(mode, [['time', '시간 지정'], ['moba', '모바출']], first.time === 'moba' ? 'moba' : 'time');
+          const time = el('input', { type: 'time', value: first.time === 'moba' ? '21:00' : first.time, step: 300, hidden: first.time === 'moba' });
+          time.title = multi ? `${roundNo(first)}탐 시작 시각` : '';
+          mode.onchange = () => reschedule(first.date, mode.value === 'moba' ? 'moba' : time.value || '21:00', restOf(first));
+          time.onchange = () => time.value && reschedule(first.date, time.value, restOf(first));
           const rsel = el('select');
           rsel.setAttribute('aria-label', '연탐 횟수');
-          fillSelect(rsel, roundOptions(), rounds);
-          rsel.onchange = () => update(g, { rounds: Number(rsel.value), expireAt: expireAt(endDate(g.date, g.time, Number(rsel.value))) });
+          fillSelect(rsel, roundOptions(), roundsOf(first));
+          rsel.onchange = () => setRounds(b, Number(rsel.value));
+          const rest = el('select');
+          rest.setAttribute('aria-label', '쉬는시간');
+          fillSelect(rest, REST_OPTIONS, restOf(first));
+          rest.onchange = () => reschedule(first.date, first.time, Number(rest.value));
+          rest.hidden = !multi || first.time === 'moba';
           const del = el('button', { className: 'small danger', textContent: '모집 삭제' });
-          del.onclick = () => confirm(`${g.place} ${g.dan}단 모집을 삭제할까요? 신청한 사람도 함께 지워집니다.`) &&
-            fs
-              .deleteDoc(ref(g.id))
-              .then(() => notify(g.id))
+          del.onclick = () => {
+            if (!confirm(`${first.place} ${first.dan}단 모집을 삭제할까요?${multi ? ' 모든 탐이 지워지고,' : ''} 신청한 사람도 함께 지워집니다.`)) return;
+            const batch = fs.writeBatch(col.firestore);
+            b.docs.forEach((d) => batch.delete(ref(d.id)));
+            batch
+              .commit()
+              .then(() => b.docs.forEach((d) => notify(d.id)))
               .catch(fail);
-          const lead = el('input', { type: 'text', value: g.leader || '', maxLength: 16, placeholder: '그룹장 닉네임' });
+          };
+          const lead = el('input', { type: 'text', value: first.leader || '', maxLength: 16, placeholder: '그룹장 닉네임' });
           lead.style.width = '130px';
-          lead.onchange = () => update(g, { leader: lead.value.trim() });
-          c.append(el('div', { className: 'gedit' }, place, dan, pull, dup, date, mode, time, rsel, lead, el('span', { className: 'spacer' }), del));
+          lead.onchange = () => updateAll(b, () => ({ leader: lead.value.trim() }));
+          c.append(el('div', { className: 'gedit' }, place, dan, pull, dup, date, mode, time, rsel, rest, lead, el('span', { className: 'spacer' }), del));
         }
 
         const priests = keys.filter((k) => g.slots[k].role === 'priest');
@@ -960,7 +1142,7 @@
           const mine = canSlot(g, s);
           const who = el('div', { className: 'who' + (s.name ? ' taken' : '') });
           const openForm = (edit) => {
-            form = { gid: g.id, key: k, edit, name: edit ? s.name : $('nick').value.trim(), cls: edit ? clsOf(s) : '' };
+            form = { gid: g.id, key: k, edit, all: true, name: edit ? s.name : $('nick').value.trim(), cls: edit ? clsOf(s) : '' };
             render();
           };
           if (s.name) {
@@ -995,7 +1177,7 @@
             const input = el('input', { type: 'text', value: form.name, maxLength: 16, placeholder: '아이디' });
             input.setAttribute('aria-label', '아이디');
             input.oninput = () => (form.name = input.value);
-            input.onkeydown = (e) => e.key === 'Enter' && submitForm(g);
+            input.onkeydown = (e) => e.key === 'Enter' && submitForm(g, b);
             const row = el('div', { className: 'applyform' }, input);
             const options = classesFor(s.role);
             if (options) {
@@ -1008,13 +1190,18 @@
               row.append(cls);
             }
             const ok = el('button', { className: 'small primary', textContent: form.edit ? '저장' : '신청' });
-            ok.onclick = () => submitForm(g);
+            ok.onclick = () => submitForm(g, b);
             const no = el('button', { className: 'small', textContent: '닫기' });
             no.onclick = () => {
               form = null;
               render();
             };
             row.append(ok, no);
+            if (multi && !form.edit && b.docs.length > 1) {
+              const box = el('input', { type: 'checkbox', checked: form.all });
+              box.onchange = () => (form.all = box.checked);
+              row.append(el('label', { className: 'allrounds' }, box, ' 모든 탐에 신청'));
+            }
             c.append(row);
             if (form.focus !== false) {
               form.focus = false;
