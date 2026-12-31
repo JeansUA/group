@@ -325,6 +325,22 @@
       .board .nw {
         white-space: nowrap;
       }
+      .board .cnt {
+        display: inline-flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 4px;
+      }
+      .board .last {
+        padding: 1px 6px;
+        border-radius: 999px;
+        background: #ffd9d2;
+        color: #8a1f12;
+        font-size: 11.5px;
+        font-weight: 700;
+        white-space: nowrap;
+      }
       .board .pwform {
         margin: 0;
       }
@@ -796,7 +812,7 @@
       </div>
 
       <div class="grid" id="groups"></div>
-      <div class="sub" style="text-align: center; margin-top: 18px">버전 0101-e</div>
+      <div class="sub" style="text-align: center; margin-top: 18px">버전 0101-f</div>
       <div class="modal" id="modal" hidden><div class="modalbox" id="modalbox"></div></div>
     </div>
 
@@ -1466,7 +1482,7 @@
           const g = b.docs[0];
           return {
             cls: isFull(g) ? 'full' : '',
-            cells: [name, renew, `${b.label} ${g.time === 'moba' ? '모바출' : g.time}`, `${filledOf(g)}/${slotKeys(g).length}`],
+            cells: [name, renew, `${b.label} ${g.time === 'moba' ? '모바출' : g.time}`, countCell([g], `${filledOf(g)}/${slotKeys(g).length}`)],
             onclick: () => openParty(b.key),
           };
         });
@@ -1530,6 +1546,25 @@
         form = null;
         render();
       };
+      // 한 자리만 남은 직업 표시(랏 = 마지막). 겸직 자리는 '기OR바', '법OR격'으로 적는다.
+      const LAST_NAMES = { priest: '직', bard: '바', deal: '격', knight: '기', mage: '법', knightbard: '기OR바', bardknight: '기OR바', magedeal: '법OR격' };
+      function lastTags(docs) {
+        const tags = new Set();
+        for (const g of docs) {
+          const left = {};
+          for (const k of slotKeys(g)) {
+            const s = g.slots[k];
+            const name = LAST_NAMES[s.role];
+            if (name && !s.name) left[name] = (left[name] || 0) + 1;
+          }
+          for (const [name, n] of Object.entries(left)) if (n === 1) tags.add('랏' + name);
+        }
+        return [...tags];
+      }
+      const countCell = (docs, text) => {
+        const tags = lastTags(docs);
+        return tags.length ? el('span', { className: 'cnt' }, ...tags.map((t) => el('span', { className: 'last', textContent: t })), text) : text;
+      };
       function publicRow(b) {
         const first = b.docs[0];
         const total = b.docs.reduce((n, d) => n + slotKeys(d).length, 0);
@@ -1544,7 +1579,7 @@
         return {
           cls: full ? 'full' : '',
           onclick: () => openParty(b.key),
-          cells: [first.place, first.dan + '단', `${dayLabel(first.date)} ${first.time === 'moba' ? '모바출' : first.time}`, conds.join(' · ') || '-', full ? '마감' : `${filled}/${total}`, first.leader || '-'],
+          cells: [first.place, first.dan + '단', `${dayLabel(first.date)} ${first.time === 'moba' ? '모바출' : first.time}`, conds.join(' · ') || '-', full ? '마감' : countCell(b.docs, `${filled}/${total}`), first.leader || '-'],
         };
       }
 
