@@ -796,7 +796,7 @@
       </div>
 
       <div class="grid" id="groups"></div>
-      <div class="sub" style="text-align: center; margin-top: 18px">버전 0101-c</div>
+      <div class="sub" style="text-align: center; margin-top: 18px">버전 0101-d</div>
       <div class="modal" id="modal" hidden><div class="modalbox" id="modalbox"></div></div>
     </div>
 
@@ -1433,7 +1433,9 @@
         input.oninput = () => (pwForm.value = input.value);
         const ok = el('button', { className: 'small primary', textContent: '확인' });
         ok.onclick = () => unlock(stub, input.value);
-        input.onkeydown = (e) => e.key === 'Enter' && unlock(stub, input.value);
+        input.onkeydown = (e) => {
+          if (e.key === 'Enter') unlock(stub, input.value);
+        };
         const row = el('div', { className: 'pwform' }, input, ok);
         row.onclick = (e) => e.stopPropagation();
         return row;
@@ -1514,7 +1516,9 @@
           const tr = el('tr', { className: r.cls || '' }, ...r.cells.map((c, i) => el('td', { className: headers[i][1] || '' }, c)));
           tr.tabIndex = 0;
           tr.onclick = r.onclick;
-          tr.onkeydown = (e) => e.key === 'Enter' && r.onclick();
+          tr.onkeydown = (e) => {
+          if (e.key === 'Enter') r.onclick();
+        };
           body.append(tr);
           if (r.extra) body.append(el('tr', { className: 'extra' }, el('td', { colSpan: headers.length }, r.extra)));
         }
@@ -1651,7 +1655,9 @@
       // 창 안에서 글자를 끌어 선택하다가 바깥에서 손을 떼도 닫히지 않도록, 누르기 시작한 곳도 바깥일 때만 닫는다.
       let downOnBackdrop = false;
       $('modal').addEventListener('pointerdown', (e) => (downOnBackdrop = e.target === $('modal')));
-      $('modal').onclick = (e) => e.target === $('modal') && downOnBackdrop && closeModal();
+      $('modal').onclick = (e) => {
+        if (e.target === $('modal') && downOnBackdrop) closeModal();
+      };
       document.addEventListener('keydown', (e) => e.key === 'Escape' && !$('modal').hidden && closeModal());
 
       function card(b, asOpen) {
@@ -1697,7 +1703,9 @@
         head.setAttribute('tabindex', '0');
         head.setAttribute('aria-expanded', String(isOpen));
         head.onclick = toggle;
-        head.onkeydown = (e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), toggle());
+        head.onkeydown = (e) => {
+          if ((e.key === 'Enter' || e.key === ' ')) (e.preventDefault(), toggle());
+        };
         c.append(head);
         const when = el('div', { className: 'when' }, (b.priv ? b.label : dayLabel(first.date)) + ' · ');
         when.append(first.time === 'moba' ? el('span', { className: 'pill moba', textContent: '모바출' }) : first.time);
@@ -1895,7 +1903,9 @@
             const input = el('input', { type: 'text', value: form.name, maxLength: 16, placeholder: '아이디' });
             input.setAttribute('aria-label', '아이디');
             input.oninput = () => (form.name = input.value);
-            input.onkeydown = (e) => e.key === 'Enter' && submitForm(g, b);
+            input.onkeydown = (e) => {
+          if (e.key === 'Enter') submitForm(g, b);
+        };
             const row = el('div', { className: 'applyform' }, input);
             const options = classesFor(s.role);
             if (options) {
