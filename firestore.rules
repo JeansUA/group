@@ -50,6 +50,59 @@ service cloud.firestore {
                         && slotFine('s8') && slotFine('s9') && slotFine('s10') && slotFine('s11'));
     }
 
+    // 비공개 파티 목록. "누구의 어디 파티"만 담기며 누구나 볼 수 있다.
+    match /parties/{id} {
+      allow read: if true;
+      allow create: if request.auth != null && request.resource.data.ownerUid == request.auth.uid;
+      allow update: if request.auth != null && resource.data.ownerUid == request.auth.uid
+                    && request.resource.data.ownerUid == resource.data.ownerUid
+                    && request.resource.data.salt == resource.data.salt;
+      allow delete: if request.auth != null && resource.data.ownerUid == request.auth.uid;
+    }
+
+    // 비공개 파티의 내용. 문서 id가 비밀번호에서 만들어지고, 목록 조회(list)가 막혀 있어
+    // 비밀번호를 모르면 문서를 찾을 수 없다.
+    match /secret/{id} {
+      allow get: if true;
+      allow list: if false;
+
+      function owner() { return request.auth != null && resource.data.ownerUid == request.auth.uid; }
+      allow create: if request.auth != null
+                    && request.resource.data.ownerUid == request.auth.uid
+                    && request.resource.data.type == 'private';
+      allow delete: if owner();
+
+      function slotOk(k) {
+        let o = resource.data.slots[k];
+        let n = request.resource.data.slots[k];
+        return n == o
+          || (o.get('name', '') == ''
+              && n.role == o.role
+              && n.uid == request.auth.uid
+              && n.name is string && n.name.size() > 0 && n.name.size() <= 16)
+          || (o.get('uid', '') == request.auth.uid
+              && n.role == o.role
+              && (n.uid == request.auth.uid || (n.uid == '' && n.name == '')));
+      }
+      function slotFine(k) { return !(k in resource.data.slots) || slotOk(k); }
+
+      allow update: if (owner() && request.resource.data.ownerUid == resource.data.ownerUid)
+                    || (request.auth != null
+                        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['slots', 'ping'])
+                        && (request.resource.data.ping == resource.data.ping || request.resource.data.ping == '')
+                        && request.resource.data.slots.keys().hasOnly(resource.data.slots.keys())
+                        && request.resource.data.slots.size() == resource.data.slots.size()
+                        && slotFine('s0') && slotFine('s1') && slotFine('s2') && slotFine('s3')
+                        && slotFine('s4') && slotFine('s5') && slotFine('s6') && slotFine('s7')
+                        && slotFine('s8') && slotFine('s9') && slotFine('s10') && slotFine('s11'));
+
+      // 요일 투표. 각자 자기 표만 쓸 수 있다.
+      match /votes/{uid} {
+        allow read: if true;
+        allow write: if request.auth != null && request.auth.uid == uid;
+      }
+    }
+
     // 예전 출석 체크용. 지금은 쓰지 않아 닫아 둔다.
     match /attendanceDays/{day} { allow read, write: if false; }
   }
