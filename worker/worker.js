@@ -65,6 +65,7 @@ function snapshot(g) {
     pull: g.pull === 1 ? 1 : 2,
     date: String(g.date || ''),
     time: String(g.time || ''),
+    rounds: Math.min(6, Math.max(1, Number(g.rounds) || 1)),
     leader: String(g.leader || '').slice(0, 24),
     createdAt: Number(g.createdAt) || 0,
     slots,
@@ -85,7 +86,7 @@ const members = (s) => slotKeys(s).map((k) => s.slots[k].name).filter(Boolean);
 const count = (s) => `${members(s).length}/${slotKeys(s).length}`;
 function title(s, now) {
   const pull = s.place === '티크마' ? '' : s.pull === 1 ? ' 한몰' : ' 두몰';
-  return `**${s.place} ${s.dan}단${pull}** · ${dayLabel(s.date, now)} ${timeLabel(s.time)}`;
+  return `**${s.place} ${s.dan}단${pull}** · ${dayLabel(s.date, now)} ${timeLabel(s.time)}${s.rounds > 1 ? ` · 연탐 ${s.rounds}회` : ''}`;
 }
 
 // 지난 상태(prev)와 지금 상태(cur)를 비교해 디스코드에 올릴 줄들을 만든다.
@@ -109,6 +110,7 @@ function describe(prev, cur, now) {
   if (prev.pull !== cur.pull && cur.place !== '티크마') changed.push(cur.pull === 1 ? '한몰로 변경' : '두몰로 변경');
   if (prev.date !== cur.date) changed.push(`날짜 ${dayLabel(prev.date, now)} → ${dayLabel(cur.date, now)}`);
   if (prev.time !== cur.time) changed.push(`시간 ${timeLabel(prev.time)} → ${timeLabel(cur.time)}`);
+  if ((prev.rounds || 1) !== cur.rounds) changed.push(`연탐 ${prev.rounds || 1}회 → ${cur.rounds}회`);
   if (prev.leader !== cur.leader) changed.push(`그룹장 ${prev.leader || '미정'} → ${cur.leader || '미정'}`);
   if (changed.length) lines.push(`✏️ 모집 변경 ${head} — ${changed.join(', ')}`);
 

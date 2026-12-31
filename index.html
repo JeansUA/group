@@ -188,6 +188,16 @@
         font-weight: 600;
         background: #ebe6da;
       }
+      .pill.rounds {
+        background: #dbe7fb;
+        color: #1d3f7a;
+      }
+      .roundline {
+        margin-top: 4px;
+        font-size: 13px;
+        color: #5b574d;
+        line-height: 1.7;
+      }
       .pill.moba {
         background: #2b2a27;
         color: #fff;
@@ -472,6 +482,10 @@
               <input type="time" id="nTime" value="21:00" step="300" />
             </span>
           </label>
+          <label
+            >연탐
+            <select id="nRounds"></select>
+          </label>
           <button class="primary" id="create">모집 만들기</button>
         </div>
       </div>
@@ -512,8 +526,35 @@
       const PLACES = {
         멘크마: ['priest', 'priest', 'bard', 'knightbard', 'magedeal', 'deal', 'deal', 'deal'],
         티크마: ['priest', 'bard', 'bardknight', 'magedeal', 'deal', 'deal', 'deal', 'deal'],
+        멘케르: ['priest', 'priest', 'bard', 'knightbard', 'magedeal', 'deal', 'deal', 'deal'],
+        드케르: ['priest', 'priest', 'bard', 'knightbard', 'magedeal', 'deal', 'deal', 'deal'],
       };
       const DANS = [49, 60, 70, 80, 85, 91, 99, 100];
+      const KER_DANS = Array.from({ length: 20 }, (_, i) => i + 1);
+      const dansOf = (place) => (place === '멘케르' || place === '드케르' ? KER_DANS : DANS);
+      const defaultDan = (place) => (dansOf(place) === DANS ? 85 : 1);
+      // 연탐(연속 사냥): 한 탐이 끝나고 다음 탐이 시작되기까지의 간격(분)과 고를 수 있는 최대 횟수.
+      const ROUND_GAP = 70;
+      const MAX_ROUNDS = 6;
+      const roundsOf = (g) => Math.min(MAX_ROUNDS, Math.max(1, Number(g.rounds) || 1));
+      const roundOptions = () => Array.from({ length: MAX_ROUNDS }, (_, i) => [String(i + 1), i ? `연탐 ${i + 1}회` : '1탐만']);
+      const startMin = (time) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
+      const pad2 = (n) => String(n).padStart(2, '0');
+      // 각 탐의 시작 시각. 19:20 3회 → ['19:20', '20:30', '21:40']
+      const roundTimes = (time, rounds) =>
+        Array.from({ length: rounds }, (_, i) => {
+          const m = (startMin(time) + i * ROUND_GAP) % 1440;
+          return pad2(Math.floor(m / 60)) + ':' + pad2(m % 60);
+        });
+      // 마지막 탐이 시작되는 날짜. 자정을 넘기는 연탐은 다음 날까지 모집이 남아 있어야 한다.
+      function endDate(date, time, rounds) {
+        if (time === 'moba' || !/^\d{2}:\d{2}$/.test(time || '')) return date;
+        const over = Math.floor((startMin(time) + (rounds - 1) * ROUND_GAP) / 1440);
+        if (!over) return date;
+        const [y, m, d] = date.split('-').map(Number);
+        return new Date(Date.UTC(y, m - 1, d + over)).toISOString().slice(0, 10);
+      }
+      const lastDay = (g) => endDate(g.date, g.time, roundsOf(g));
       const DAYS = ['일', '월', '화', '수', '목', '금', '토'];
 
       const $ = (id) => document.getElementById(id);
@@ -553,14 +594,14 @@
         if (value != null) sel.value = String(value);
       }
       const placeOptions = () => Object.keys(PLACES).map((p) => [p, p]);
-      const danOptions = () => DANS.map((d) => [String(d), d + '단']);
+      const danOptions = (place) => dansOf(place).map((d) => [String(d), d + '단']);
       const roleOptions = () => ROLES.map((r) => [r.id, r.name]);
 
       // ---------- 초기 화면 ----------
       $('nick').value = localStorage.getItem('group.nick') || '';
       $('nick').oninput = () => localStorage.setItem('group.nick', $('nick').value.trim());
       fillSelect($('nPlace'), placeOptions());
-      fillSelect($('nDan'), danOptions(), 85);
+      fillSelect($('nRounds'), roundOptions(), 1);
       if (INVITE_URL) {
         $('invite').href = INVITE_URL;
         $('invite').hidden = false;
@@ -568,7 +609,12 @@
       $('nDate').value = today();
       $('nDate').min = today();
       const hasPull = (place) => place !== '티크마';
-      const syncPull = () => ($('nPullBox').hidden = !hasPull($('nPlace').value));
+      const syncPull = () => {
+        const place = $('nPlace').value;
+        $('nPullBox').hidden = !hasPull(place);
+        const keep = dansOf(place).includes(Number($('nDan').value));
+        fillSelect($('nDan'), danOptions(place), keep ? $('nDan').value : defaultDan(place));
+      };
       $('nPlace').onchange = syncPull;
       syncPull();
       $('nTimeMode').onchange = () => ($('nTime').hidden = $('nTimeMode').value === 'moba');
@@ -622,7 +668,7 @@
         if (!NOTIFY_URL) return;
         fetch(NOTIFY_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id }), keepalive: true }).catch(() => {});
       }
-      const NOTIFY_FIELDS = /^(place|dan|pull|date|time|leader|slots\.s\d+\.name)$/;
+      const NOTIFY_FIELDS = /^(place|dan|pull|date|time|rounds|leader|slots\.s\d+\.name)$/;
 
       // 날짜가 지난 모집 삭제. 기기 시계가 틀려도 지워지지 않도록 서버 시각(한국 시간)으로만 판단한다.
       // 서버 시각을 못 받으면 아무것도 지우지 않는다.
@@ -637,7 +683,7 @@
       function purgePast() {
         if (!serverToday || !fs) return;
         for (const g of groups)
-          if (/^\d{4}-\d{2}-\d{2}$/.test(g.date || '') && g.date < serverToday) fs.deleteDoc(ref(g.id)).catch(() => {});
+          if (/^\d{4}-\d{2}-\d{2}$/.test(g.date || '') && lastDay(g) < serverToday) fs.deleteDoc(ref(g.id)).catch(() => {});
       }
       loadServerToday().then(purgePast);
 
@@ -681,10 +727,13 @@
         const slots = {};
         PLACES[place].forEach((role, i) => (slots['s' + i] = { role, name: '', cls: '', dir: '', uid: '' }));
         const date = $('nDate').value || today();
+        const time = $('nTimeMode').value === 'moba' ? 'moba' : $('nTime').value || '21:00';
+        const rounds = Number($('nRounds').value) || 1;
         const g = {
           type: 'group',
           ownerUid: me,
-          expireAt: expireAt(date),
+          expireAt: expireAt(endDate(date, time, rounds)),
+          rounds,
           leader,
           ping: '',
           place,
@@ -692,7 +741,7 @@
           pull: Number($('nPull').value),
           dup: $('nDup').value === '1',
           date,
-          time: $('nTimeMode').value === 'moba' ? 'moba' : $('nTime').value || '21:00',
+          time,
           slots,
           createdAt: Date.now(),
         };
@@ -759,7 +808,7 @@
         const now = today();
         const isFull = (g) => slotKeys(g).every((k) => g.slots[k].name);
         const list = groups
-          .filter((g) => g.date >= now)
+          .filter((g) => lastDay(g) >= now)
           .sort((a, b) => isFull(a) - isFull(b) || (a.date + (a.time === 'moba' ? '99' : a.time)).localeCompare(b.date + (b.time === 'moba' ? '99' : b.time)) || a.createdAt - b.createdAt);
         const box = $('groups');
         box.replaceChildren();
@@ -804,8 +853,14 @@
         c.append(head);
         const when = el('div', { className: 'when' }, dayLabel(g.date) + ' · ');
         when.append(g.time === 'moba' ? el('span', { className: 'pill moba', textContent: '모바출' }) : g.time);
+        const rounds = roundsOf(g);
+        if (rounds > 1) when.append(' ', el('span', { className: 'pill rounds', textContent: `연탐 ${rounds}회` }));
         if (isOpen) when.append(' · ', dupAllowed(g) ? '겹직 허용' : '겹직 비허용');
-        c.append(when);
+        const roundLine =
+          isOpen && rounds > 1 && g.time !== 'moba'
+            ? [el('div', { className: 'roundline' }, ...roundTimes(g.time, rounds).flatMap((t, i) => [...(i ? [' → '] : []), el('b', { textContent: `${i + 1}탐 ${t}` })]))]
+            : [];
+        c.append(when, ...roundLine);
 
         if (!isOpen) {
           when.onclick = toggle;
@@ -844,11 +899,12 @@
           fillSelect(place, placeOptions(), g.place);
           place.onchange = () => {
             const data = { place: place.value };
+            if (!dansOf(place.value).includes(Number(g.dan))) data.dan = defaultDan(place.value);
             PLACES[place.value].forEach((role, i) => g.slots['s' + i] && (data[`slots.s${i}.role`] = role));
             update(g, data);
           };
           const dan = el('select');
-          fillSelect(dan, danOptions(), g.dan);
+          fillSelect(dan, danOptions(g.place), g.dan);
           dan.onchange = () => update(g, { dan: Number(dan.value) });
           const pull = el('select');
           fillSelect(pull, PULLS, pullOf(g));
@@ -866,13 +922,18 @@
               date.value = g.date;
               return;
             }
-            update(g, { date: date.value, expireAt: expireAt(date.value) });
+            update(g, { date: date.value, expireAt: expireAt(endDate(date.value, g.time, rounds)) });
           };
           const mode = el('select');
           fillSelect(mode, [['time', '시간 지정'], ['moba', '모바출']], g.time === 'moba' ? 'moba' : 'time');
           const time = el('input', { type: 'time', value: g.time === 'moba' ? '21:00' : g.time, step: 300, hidden: g.time === 'moba' });
-          mode.onchange = () => update(g, { time: mode.value === 'moba' ? 'moba' : time.value || '21:00' });
-          time.onchange = () => time.value && update(g, { time: time.value });
+          const setTime = (t) => update(g, { time: t, expireAt: expireAt(endDate(g.date, t, rounds)) });
+          mode.onchange = () => setTime(mode.value === 'moba' ? 'moba' : time.value || '21:00');
+          time.onchange = () => time.value && setTime(time.value);
+          const rsel = el('select');
+          rsel.setAttribute('aria-label', '연탐 횟수');
+          fillSelect(rsel, roundOptions(), rounds);
+          rsel.onchange = () => update(g, { rounds: Number(rsel.value), expireAt: expireAt(endDate(g.date, g.time, Number(rsel.value))) });
           const del = el('button', { className: 'small danger', textContent: '모집 삭제' });
           del.onclick = () => confirm(`${g.place} ${g.dan}단 모집을 삭제할까요? 신청한 사람도 함께 지워집니다.`) &&
             fs
@@ -882,7 +943,7 @@
           const lead = el('input', { type: 'text', value: g.leader || '', maxLength: 16, placeholder: '그룹장 닉네임' });
           lead.style.width = '130px';
           lead.onchange = () => update(g, { leader: lead.value.trim() });
-          c.append(el('div', { className: 'gedit' }, place, dan, pull, dup, date, mode, time, lead, el('span', { className: 'spacer' }), del));
+          c.append(el('div', { className: 'gedit' }, place, dan, pull, dup, date, mode, time, rsel, lead, el('span', { className: 'spacer' }), del));
         }
 
         const priests = keys.filter((k) => g.slots[k].role === 'priest');
