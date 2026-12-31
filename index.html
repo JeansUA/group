@@ -238,19 +238,19 @@
       }
       .slot {
         display: grid;
-        grid-template-columns: 122px minmax(0, 1fr);
+        grid-template-columns: 78px minmax(0, 1fr);
         gap: 6px;
         margin-top: 6px;
         align-items: stretch;
       }
       .slot.dir {
-        grid-template-columns: 110px 62px minmax(0, 1fr);
+        grid-template-columns: 78px 44px minmax(0, 1fr);
       }
       .slot select.dirsel {
         font-weight: 600;
         background: #fff;
         border-color: var(--line);
-        padding: 6px 4px;
+        padding: 6px 2px;
       }
       .meta {
         display: flex;
@@ -307,9 +307,39 @@
       }
       .slot select {
         font-weight: 700;
+        font-size: 13px;
         border-color: transparent;
         min-height: 40px;
-        padding: 6px 8px;
+        padding: 6px 2px;
+        appearance: none;
+        -webkit-appearance: none;
+        text-align: center;
+        text-align-last: center;
+        cursor: pointer;
+      }
+      .who {
+        gap: 4px;
+      }
+      .who.taken {
+        padding-left: 8px;
+      }
+      .who .xbtn {
+        min-height: 28px;
+        width: 28px;
+        padding: 0;
+        border-radius: 8px;
+      }
+      .who .badge {
+        padding: 2px 6px;
+      }
+      .who .left {
+        flex: 1;
+        flex-wrap: wrap;
+        row-gap: 2px;
+        padding: 2px 0;
+      }
+      .who .nm {
+        max-width: 100%;
       }
       .who {
         display: flex;
@@ -832,7 +862,8 @@
             render();
           };
           if (s.name) {
-            const x = el('button', { className: 'small danger', textContent: '취소' });
+            const x = el('button', { className: 'small danger xbtn', textContent: '✕', title: '신청 취소' });
+            x.setAttribute('aria-label', `${s.name} 신청 취소`);
             x.onclick = () =>
               confirm(`${s.name} 님의 신청을 취소할까요?`) &&
               update(g, { [`slots.${k}.name`]: '', [`slots.${k}.cls`]: '', ...(g.ping === k ? { ping: '' } : {}) });
