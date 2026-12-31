@@ -400,7 +400,7 @@
       <div class="bar">
         <div class="legend" id="legend"></div>
         <span class="spacer"></span>
-        <label class="sub"><input type="checkbox" id="showPast" /> 지난 모집 보기</label>
+        <span class="sub">날짜가 지난 모집은 자동으로 삭제됩니다</span>
       </div>
 
       <div class="grid" id="groups"></div>
@@ -444,7 +444,15 @@
         const d = new Date();
         return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
       };
+      const fmtDate = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+      const tomorrow = () => {
+        const d = new Date();
+        d.setDate(d.getDate() + 1);
+        return fmtDate(d);
+      };
       const dayLabel = (s) => {
+        if (s === today()) return '오늘';
+        if (s === tomorrow()) return '내일';
         const [y, m, d] = s.split('-').map(Number);
         return `${m}/${d} (${DAYS[new Date(y, m - 1, d).getDay()]})`;
       };
@@ -471,6 +479,7 @@
       fillSelect($('nPlace'), placeOptions());
       fillSelect($('nDan'), danOptions(), 85);
       $('nDate').value = today();
+      $('nDate').min = today();
       const hasPull = (place) => place !== '티크마';
       const syncPull = () => ($('nPullBox').hidden = !hasPull($('nPlace').value));
       $('nPlace').onchange = syncPull;
@@ -493,6 +502,10 @@
           col,
           (snap) => {
             groups = snap.docs.map((d) => ({ id: d.id, ...d.data() })).filter((g) => g.type === 'group');
+            // 날짜가 지난 모집은 지운다 (날짜 형식이 올바른 것만).
+            const now = today();
+            for (const g of groups)
+              if (/^\d{4}-\d{2}-\d{2}$/.test(g.date || '') && g.date < now) fs.deleteDoc(ref(g.id)).catch(() => {});
             setSync('● 실시간 동기화됨');
             render();
           },
@@ -523,6 +536,10 @@
       $('create').onclick = async () => {
         const leader = myNick();
         if (!leader) return;
+        if ($('nDate').value && $('nDate').value < today()) {
+          alert('지난 날짜로는 모집을 만들 수 없습니다.');
+          return;
+        }
         const place = $('nPlace').value;
         const slots = {};
         PLACES[place].forEach((role, i) => (slots['s' + i] = { role, name: '' }));
@@ -570,7 +587,7 @@
       function render() {
         const now = today();
         const list = groups
-          .filter((g) => $('showPast').checked || g.date >= now)
+          .filter((g) => g.date >= now)
           .sort((a, b) => (a.date + (a.time === 'moba' ? '99' : a.time)).localeCompare(b.date + (b.time === 'moba' ? '99' : b.time)) || a.createdAt - b.createdAt);
         const box = $('groups');
         box.replaceChildren();
@@ -662,7 +679,16 @@
           pull.onchange = () => update(g, { pull: Number(pull.value) });
           pull.hidden = !hasPull(g.place);
           const date = el('input', { type: 'date', value: g.date });
-          date.onchange = () => date.value && update(g, { date: date.value });
+          date.min = today();
+          date.onchange = () => {
+            if (!date.value) return;
+            if (date.value < today()) {
+              alert('지난 날짜로는 바꿀 수 없습니다.');
+              date.value = g.date;
+              return;
+            }
+            update(g, { date: date.value });
+          };
           const mode = el('select');
           fillSelect(mode, [['time', '시간 지정'], ['moba', '모바출']], g.time === 'moba' ? 'moba' : 'time');
           const time = el('input', { type: 'time', value: g.time === 'moba' ? '21:00' : g.time, step: 300, hidden: g.time === 'moba' });
@@ -712,7 +738,6 @@
         return c;
       }
 
-      $('showPast').onchange = render;
       start().catch(fail);
     </script>
   </body>
