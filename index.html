@@ -812,7 +812,7 @@
       </div>
 
       <div class="grid" id="groups"></div>
-      <div class="sub" style="text-align: center; margin-top: 18px">버전 0101-h</div>
+      <div class="sub" style="text-align: center; margin-top: 18px">버전 0101-i</div>
       <div class="modal" id="modal" hidden><div class="modalbox" id="modalbox"></div></div>
     </div>
 
@@ -1549,22 +1549,15 @@
       // 마감 직전 표시(랏 = 마지막): 빈자리가 두 개 이하로 남았을 때 그 자리의 직업을 적는다.
       // 겸직 자리는 '기OR바', '법OR격'으로 적는다.
       const LAST_NAMES = { priest: '직', bard: '바', deal: '격', knight: '기', mage: '법', knightbard: '기OR바', bardknight: '기OR바', magedeal: '법OR격' };
-      const LAST_FAMILY = { bard: 'bard', knightbard: 'bard', bardknight: 'bard', deal: 'deal', magedeal: 'deal' };
+      // 한 명만 더 오면 마감일 때만, 그 남은 자리 이름으로 표시한다.
       function lastTags(docs) {
-        const tags = new Set();
+        const tags = [];
         for (const g of docs) {
-          // 같은 직업이 들어갈 수 있는 자리끼리 묶어 센다: 바드 = 바드 + 기/바, 격수 = 격수 + 법/격.
-          // 묶음 안에 빈자리가 딱 하나일 때만, 그 남은 자리 이름으로 표시한다.
-          const left = {};
-          for (const k of slotKeys(g)) {
-            const s = g.slots[k];
-            if (s.name || !LAST_NAMES[s.role]) continue;
-            const fam = LAST_FAMILY[s.role] || s.role;
-            (left[fam] = left[fam] || []).push(LAST_NAMES[s.role]);
-          }
-          for (const names of Object.values(left)) if (names.length === 1) tags.add('랏' + names[0]);
+          const empty = slotKeys(g).filter((k) => !g.slots[k].name);
+          const name = empty.length === 1 && LAST_NAMES[g.slots[empty[0]].role];
+          if (name) tags.push('랏' + name);
         }
-        return [...tags];
+        return tags;
       }
       const countCell = (docs, text) => {
         const tags = lastTags(docs);
@@ -1584,7 +1577,7 @@
         return {
           cls: full ? 'full' : '',
           onclick: () => openParty(b.key),
-          cells: [first.place, first.dan + '단', `${dayLabel(first.date)} ${first.time === 'moba' ? '모바출' : first.time}`, conds.join(' · ') || '-', full ? '마감' : countCell(b.docs, `${filled}/${total}`), first.leader || '-'],
+          cells: [first.place, first.dan + '단', `${dayLabel(first.date)} ${first.time === 'moba' ? '모바출' : first.time}`, conds.join(' · ') || '-', full ? '마감' : countCell([b.docs[Math.min(tab.get(b.key) || 0, b.docs.length - 1)]], `${filled}/${total}`), first.leader || '-'],
         };
       }
 
