@@ -57,7 +57,8 @@ async function readGroup(id) {
 // 비교와 메시지에 쓰는 값만 추린다.
 function snapshot(g) {
   const slots = {};
-  for (const [k, s] of Object.entries(g.slots || {})) slots[k] = { role: String(s?.role || ''), name: String(s?.name || '').slice(0, 24) };
+  for (const [k, s] of Object.entries(g.slots || {}))
+    slots[k] = { role: String(s?.role || ''), name: String(s?.name || '').slice(0, 24), cls: String(s?.cls || '').slice(0, 2) };
   return {
     place: String(g.place || '').slice(0, 20),
     dan: Number(g.dan) || 0,
@@ -116,7 +117,8 @@ function describe(prev, cur, now) {
     const after = cur.slots[k].name;
     if (before === after) continue;
     const role = ROLE_NAMES[cur.slots[k].role] || cur.slots[k].role;
-    if (!before) lines.push(`➕ ${head} — ${after} 님이 ${role} 자리에 신청 (${count(cur)})`);
+    const cls = cur.slots[k].cls ? `(${cur.slots[k].cls})` : '';
+    if (!before) lines.push(`➕ ${head} — ${after} 님이 ${role}${cls} 자리에 신청 (${count(cur)})`);
     else if (!after) lines.push(`➖ ${head} — ${before} 님이 ${role} 자리에서 빠짐 (${count(cur)})`);
     else lines.push(`🔁 ${head} — ${role} 자리 ${before} → ${after} (${count(cur)})`);
   }

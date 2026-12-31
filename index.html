@@ -238,13 +238,13 @@
       }
       .slot {
         display: grid;
-        grid-template-columns: 122px 1fr;
+        grid-template-columns: 122px minmax(0, 1fr);
         gap: 6px;
         margin-top: 6px;
         align-items: stretch;
       }
       .slot.dir {
-        grid-template-columns: 122px 72px 1fr;
+        grid-template-columns: 110px 62px minmax(0, 1fr);
       }
       .slot select.dirsel {
         font-weight: 600;
@@ -272,6 +272,29 @@
         font-weight: 700;
         background: #2b2a27;
         color: #fff;
+      }
+      .badge.cls {
+        background: #fff;
+        color: #5c1c05;
+        border: 1px solid #e0a58c;
+      }
+      .who .nm.edit {
+        cursor: pointer;
+        text-decoration: underline dotted #b9b2a3;
+        text-underline-offset: 3px;
+      }
+      .applyform {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin-top: 6px;
+        padding: 8px;
+        background: #f1ede3;
+        border-radius: 10px;
+      }
+      .applyform input {
+        flex: 1;
+        min-width: 110px;
       }
       .badge.lead {
         background: #b7791f;
@@ -362,7 +385,7 @@
   <body>
     <div class="wrap">
       <h1>그룹 신청</h1>
-      <div class="sub">닉네임을 적고 모집을 만들면 그룹장이 됩니다. 빈 자리에서 "신청"을 누르면 내 닉네임이 들어갑니다.</div>
+      <div class="sub">닉네임을 적고 모집을 만들면 그룹장이 됩니다. 빈 자리에서 "신청"을 누르면 내 닉네임이 들어가고, 다른 아이디로 고칠 수 있습니다.</div>
 
       <div class="panel">
         <div class="fields">
@@ -392,6 +415,13 @@
             <select id="nPull">
               <option value="1">한몰</option>
               <option value="2" selected>두몰</option>
+            </select>
+          </label>
+          <label
+            >겹직
+            <select id="nDup">
+              <option value="1" selected>허용</option>
+              <option value="0">비허용</option>
             </select>
           </label>
           <label
@@ -594,6 +624,7 @@
           place,
           dan: Number($('nDan').value),
           pull: Number($('nPull').value),
+          dup: $('nDup').value === '1',
           date: $('nDate').value || today(),
           time: $('nTimeMode').value === 'moba' ? 'moba' : $('nTime').value || '21:00',
           slots,
@@ -609,20 +640,39 @@
         }
       };
 
-      async function apply(g, key) {
-        const name = myNick();
-        if (!name) return;
-        if (slotKeys(g).some((k) => g.slots[k].name === name) && !confirm('이 그룹에 이미 같은 닉네임이 있습니다. 한 자리 더 신청할까요?'))
+      // 격수 직업. 법사/격수 자리는 법사로 오는 경우가 있어 '법'을 더한다.
+      const CLASSES = ['전', '도', '무', '프', '아', '야'];
+      const classesFor = (role) => (role === 'deal' ? CLASSES : role === 'magedeal' ? ['법', ...CLASSES] : null);
+      const clsOf = (slot) => (classesFor(slot.role)?.includes(slot.cls) ? slot.cls : '');
+      const dupAllowed = (g) => g.dup !== false;
+      // 겹직 비허용일 때, 다른 자리에서 이미 쓰는 직업
+      const takenClasses = (g, exceptKey) =>
+        new Set(slotKeys(g).filter((k) => k !== exceptKey && g.slots[k].name).map((k) => clsOf(g.slots[k])).filter(Boolean));
+
+      // 신청 또는 신청 내용 수정. form = { gid, key, name, cls, edit }
+      let form = null;
+      async function submitForm(g) {
+        const { key, edit } = form;
+        const name = form.name.trim().slice(0, 16);
+        const options = classesFor(g.slots[key].role);
+        const cls = options ? form.cls : '';
+        if (!name) return alert('아이디를 적어 주세요.');
+        if (options && !cls) return alert('직업을 골라 주세요.');
+        if (!edit && slotKeys(g).some((k) => g.slots[k].name === name) && !confirm('이 그룹에 이미 같은 아이디가 있습니다. 한 자리 더 신청할까요?'))
           return;
         try {
           await fs.runTransaction(col.firestore, async (tx) => {
             const cur = (await tx.get(ref(g.id))).data();
             if (!cur) throw new Error('삭제된 모집입니다');
-            if (cur.slots[key]?.name) throw new Error('방금 다른 사람이 먼저 신청했습니다');
-            tx.update(ref(g.id), { [`slots.${key}.name`]: name });
+            if (!edit && cur.slots[key]?.name) throw new Error('방금 다른 사람이 먼저 신청했습니다');
+            if (edit && !cur.slots[key]?.name) throw new Error('이미 취소된 신청입니다');
+            if (cls && !dupAllowed(cur) && takenClasses(cur, key).has(cls)) throw new Error(`겹직 비허용 모집입니다. '${cls}'은(는) 이미 있습니다.`);
+            tx.update(ref(g.id), { [`slots.${key}.name`]: name, [`slots.${key}.cls`]: cls });
           });
+          form = null;
+          render();
           notify(g.id);
-          if (INVITE_URL && !localStorage.getItem('group.inviteSeen')) {
+          if (!edit && INVITE_URL && !localStorage.getItem('group.inviteSeen')) {
             localStorage.setItem('group.inviteSeen', '1');
             if (confirm('신청했습니다. 변동 알림은 디스코드로 갑니다. 디스코드 초대 화면을 열까요?')) window.open(INVITE_URL, '_blank', 'noopener');
           }
@@ -686,6 +736,7 @@
         c.append(head);
         const when = el('div', { className: 'when' }, dayLabel(g.date) + ' · ');
         when.append(g.time === 'moba' ? el('span', { className: 'pill moba', textContent: '모바출' }) : g.time);
+        if (isOpen) when.append(' · ', dupAllowed(g) ? '겹직 허용' : '겹직 비허용');
         c.append(when);
 
         if (!isOpen) {
@@ -695,7 +746,8 @@
           for (const k of keys) {
             const s = g.slots[k];
             const name = ROLES.find((r) => r.id === s.role)?.name ?? s.role;
-            chips.append(el('span', { className: s.name ? 'chip r-' + s.role : 'chip plain', textContent: name }));
+            const cls = s.name && clsOf(s);
+            chips.append(el('span', { className: s.name ? 'chip r-' + s.role : 'chip plain', textContent: cls ? `${name}(${cls})` : name }));
           }
           c.append(chips);
           return c;
@@ -733,6 +785,9 @@
           fillSelect(pull, PULLS, pullOf(g));
           pull.onchange = () => update(g, { pull: Number(pull.value) });
           pull.hidden = !hasPull(g.place);
+          const dup = el('select');
+          fillSelect(dup, [['1', '겹직 허용'], ['0', '겹직 비허용']], dupAllowed(g) ? '1' : '0');
+          dup.onchange = () => update(g, { dup: dup.value === '1' });
           const date = el('input', { type: 'date', value: g.date });
           date.min = today();
           date.onchange = () => {
@@ -758,7 +813,7 @@
           const lead = el('input', { type: 'text', value: g.leader || '', maxLength: 16, placeholder: '그룹장 닉네임' });
           lead.style.width = '130px';
           lead.onchange = () => update(g, { leader: lead.value.trim() });
-          c.append(el('div', { className: 'gedit' }, place, dan, pull, date, mode, time, lead, el('span', { className: 'spacer' }), del));
+          c.append(el('div', { className: 'gedit' }, place, dan, pull, dup, date, mode, time, lead, el('span', { className: 'spacer' }), del));
         }
 
         const priests = keys.filter((k) => g.slots[k].role === 'priest');
@@ -772,18 +827,25 @@
             role.selectedOptions[0].textContent = k === mainPriest ? '직자 (main)' : '직자 (sub)';
           role.onchange = () => update(g, { [`slots.${k}.role`]: role.value });
           const who = el('div', { className: 'who' + (s.name ? ' taken' : '') });
+          const openForm = (edit) => {
+            form = { gid: g.id, key: k, edit, name: edit ? s.name : $('nick').value.trim(), cls: edit ? clsOf(s) : '' };
+            render();
+          };
           if (s.name) {
             const x = el('button', { className: 'small danger', textContent: '취소' });
             x.onclick = () =>
               confirm(`${s.name} 님의 신청을 취소할까요?`) &&
-              update(g, { [`slots.${k}.name`]: '', ...(g.ping === k ? { ping: '' } : {}) });
-            const left = el('span', { className: 'left' }, el('span', { className: 'nm', textContent: s.name }));
+              update(g, { [`slots.${k}.name`]: '', [`slots.${k}.cls`]: '', ...(g.ping === k ? { ping: '' } : {}) });
+            const nm = el('span', { className: 'nm edit', textContent: s.name, title: '눌러서 수정' });
+            nm.onclick = () => openForm(true);
+            const left = el('span', { className: 'left' }, nm);
+            if (clsOf(s)) left.append(el('span', { className: 'badge cls', textContent: clsOf(s) }));
             if (g.leader && s.name === g.leader) left.append(el('span', { className: 'badge lead', textContent: '그룹장' }));
             if (pingKey === k) left.append(el('span', { className: 'badge', textContent: '핑' }));
             who.append(left, x);
           } else {
             const b = el('button', { className: 'small primary', textContent: '신청' });
-            b.onclick = () => apply(g, k);
+            b.onclick = () => openForm(false);
             who.append(el('span', { className: 'empty', textContent: '비어 있음' }), b);
           }
           if (needsDir(g, k, mainPriest)) {
@@ -793,6 +855,37 @@
             dir.onchange = () => update(g, { [`slots.${k}.dir`]: dir.value });
             c.append(el('div', { className: 'slot dir' }, role, dir, who));
           } else c.append(el('div', { className: 'slot' }, role, who));
+
+          if (form && form.gid === g.id && form.key === k) {
+            const input = el('input', { type: 'text', value: form.name, maxLength: 16, placeholder: '아이디' });
+            input.setAttribute('aria-label', '아이디');
+            input.oninput = () => (form.name = input.value);
+            input.onkeydown = (e) => e.key === 'Enter' && submitForm(g);
+            const row = el('div', { className: 'applyform' }, input);
+            const options = classesFor(s.role);
+            if (options) {
+              const taken = dupAllowed(g) ? new Set() : takenClasses(g, k);
+              const cls = el('select');
+              cls.setAttribute('aria-label', '직업');
+              fillSelect(cls, [['', '직업'], ...options.map((o) => [o, taken.has(o) ? `${o} (있음)` : o])], form.cls);
+              for (const o of cls.options) if (taken.has(o.value)) o.disabled = true;
+              cls.onchange = () => (form.cls = cls.value);
+              row.append(cls);
+            }
+            const ok = el('button', { className: 'small primary', textContent: form.edit ? '저장' : '신청' });
+            ok.onclick = () => submitForm(g);
+            const no = el('button', { className: 'small', textContent: '닫기' });
+            no.onclick = () => {
+              form = null;
+              render();
+            };
+            row.append(ok, no);
+            c.append(row);
+            if (form.focus !== false) {
+              form.focus = false;
+              setTimeout(() => input.focus(), 0);
+            }
+          }
         }
         return c;
       }
