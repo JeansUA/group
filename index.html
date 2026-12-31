@@ -812,7 +812,7 @@
       </div>
 
       <div class="grid" id="groups"></div>
-      <div class="sub" style="text-align: center; margin-top: 18px">버전 0101-f</div>
+      <div class="sub" style="text-align: center; margin-top: 18px">버전 0101-g</div>
       <div class="modal" id="modal" hidden><div class="modalbox" id="modalbox"></div></div>
     </div>
 
@@ -1546,18 +1546,15 @@
         form = null;
         render();
       };
-      // 한 자리만 남은 직업 표시(랏 = 마지막). 겸직 자리는 '기OR바', '법OR격'으로 적는다.
+      // 마감 직전 표시(랏 = 마지막): 빈자리가 두 개 이하로 남았을 때 그 자리의 직업을 적는다.
+      // 겸직 자리는 '기OR바', '법OR격'으로 적는다.
       const LAST_NAMES = { priest: '직', bard: '바', deal: '격', knight: '기', mage: '법', knightbard: '기OR바', bardknight: '기OR바', magedeal: '법OR격' };
       function lastTags(docs) {
         const tags = new Set();
         for (const g of docs) {
-          const left = {};
-          for (const k of slotKeys(g)) {
-            const s = g.slots[k];
-            const name = LAST_NAMES[s.role];
-            if (name && !s.name) left[name] = (left[name] || 0) + 1;
-          }
-          for (const [name, n] of Object.entries(left)) if (n === 1) tags.add('랏' + name);
+          const empty = slotKeys(g).filter((k) => !g.slots[k].name);
+          if (empty.length > 2) continue;
+          for (const k of empty) if (LAST_NAMES[g.slots[k].role]) tags.add('랏' + LAST_NAMES[g.slots[k].role]);
         }
         return [...tags];
       }
@@ -1604,7 +1601,7 @@
         if (!list.length) box.append(el('div', { className: 'none', textContent: '열려 있는 모집이 없습니다. 위에서 새 모집을 만들어 주세요.' }));
         else if (!shown.length) box.append(el('div', { className: 'none', textContent: '조건에 맞는 모집이 없습니다.' }));
         if (shown.length)
-          box.append(board([['사냥터', 'b'], ['단수', 'nw'], ['일시', 'nw'], ['조건'], ['인원', 'nw'], ['그룹장', 'wide']], shown.map(publicRow)));
+          box.append(board([['사냥터', 'b nw'], ['단수', 'nw'], ['일시', 'nw'], ['조건'], ['인원', 'nw'], ['그룹장', 'wide']], shown.map(publicRow)));
         showModal(list.find((b) => open.has(b.key)));
       }
 
