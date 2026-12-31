@@ -305,6 +305,10 @@
         gap: 5px;
         min-width: 0;
       }
+      select:disabled {
+        opacity: 1;
+        cursor: default;
+      }
       .slot select {
         font-weight: 700;
         font-size: 13px;
@@ -415,7 +419,7 @@
   <body>
     <div class="wrap">
       <h1>그룹 신청</h1>
-      <div class="sub">닉네임을 적고 모집을 만들면 그룹장이 됩니다. 빈 자리에서 "신청"을 누르면 내 닉네임이 들어가고, 다른 아이디로 고칠 수 있습니다.</div>
+      <div class="sub">닉네임을 적고 모집을 만들면 그룹장이 됩니다. 빈 자리에서 "신청"을 누르면 내 닉네임이 들어가고, 다른 아이디로 고칠 수 있습니다. 신청은 넣은 사람과 그룹장만 지울 수 있고, 모집은 그룹장만 수정·삭제할 수 있습니다.</div>
 
       <div class="panel">
         <div class="fields">
@@ -573,6 +577,9 @@
       // ---------- 서버 ----------
       const base = 'https://www.gstatic.com/firebasejs/11.6.0/';
       let fs, col;
+      // 이 브라우저의 익명 신원. 가입 없이 Firebase가 기기마다 하나씩 발급한다.
+      // 내가 넣은 신청과 내가 만든 모집을 구분하는 데 쓴다. 발급에 실패하면 ''(예전처럼 누구나 수정).
+      let me = '';
       let groups = [];
       const editing = new Set();
       const open = new Set();
@@ -580,7 +587,14 @@
       async function start() {
         const { initializeApp } = await import(base + 'firebase-app.js');
         fs = await import(base + 'firebase-firestore.js');
-        col = fs.collection(fs.getFirestore(initializeApp(firebaseConfig)), 'attendance');
+        const app = initializeApp(firebaseConfig);
+        try {
+          const auth = await import(base + 'firebase-auth.js');
+          me = (await auth.signInAnonymously(auth.getAuth(app))).user.uid;
+        } catch (e) {
+          console.warn('anonymous sign-in unavailable', e.code || e.message);
+        }
+        col = fs.collection(fs.getFirestore(app), 'attendance');
         fs.onSnapshot(
           col,
           (snap) => {
@@ -628,6 +642,16 @@
         if (pullOf(g) === 1) return key !== mainPriest && !['knight', 'knightbard', 'bardknight'].includes(role);
         return role === 'deal' || role === 'magedeal';
       }
+      // 권한: 모집을 만든 기기(그룹장)는 전부, 그 밖에는 자기가 넣은 신청만 고칠 수 있다.
+      // 신원 기능 이전에 만든 모집(ownerUid 없음)은 예전처럼 누구나 고칠 수 있다.
+      const isLegacy = (g) => !g.ownerUid;
+      const isOwner = (g) => isLegacy(g) || (!!me && g.ownerUid === me);
+      const canSlot = (g, slot) => isOwner(g) || (!!me && slot.uid === me);
+      // 날짜가 끝나는 시각(한국 시간 자정). 이 시각이 지나면 누구나 지울 수 있다.
+      const expireAt = (date) => {
+        const [y, m, d] = date.split('-').map(Number);
+        return Date.UTC(y, m - 1, d + 1) - 9 * 3600 * 1000;
+      };
       function myNick() {
         const name = $('nick').value.trim();
         if (!name) {
@@ -646,16 +670,19 @@
         }
         const place = $('nPlace').value;
         const slots = {};
-        PLACES[place].forEach((role, i) => (slots['s' + i] = { role, name: '' }));
+        PLACES[place].forEach((role, i) => (slots['s' + i] = { role, name: '', cls: '', dir: '', uid: '' }));
+        const date = $('nDate').value || today();
         const g = {
           type: 'group',
+          ownerUid: me,
+          expireAt: expireAt(date),
           leader,
           ping: '',
           place,
           dan: Number($('nDan').value),
           pull: Number($('nPull').value),
           dup: $('nDup').value === '1',
-          date: $('nDate').value || today(),
+          date,
           time: $('nTimeMode').value === 'moba' ? 'moba' : $('nTime').value || '21:00',
           slots,
           createdAt: Date.now(),
@@ -697,7 +724,8 @@
             if (!edit && cur.slots[key]?.name) throw new Error('방금 다른 사람이 먼저 신청했습니다');
             if (edit && !cur.slots[key]?.name) throw new Error('이미 취소된 신청입니다');
             if (cls && !dupAllowed(cur) && takenClasses(cur, key).has(cls)) throw new Error(`겹직 비허용 모집입니다. '${cls}'은(는) 이미 있습니다.`);
-            tx.update(ref(g.id), { [`slots.${key}.name`]: name, [`slots.${key}.cls`]: cls });
+            if (edit && !canSlot(cur, cur.slots[key])) throw new Error('내가 넣은 신청만 고칠 수 있습니다');
+            tx.update(ref(g.id), { [`slots.${key}.name`]: name, [`slots.${key}.cls`]: cls, ...(edit ? {} : { [`slots.${key}.uid`]: me }) });
           });
           form = null;
           render();
@@ -741,6 +769,7 @@
           render();
         };
 
+        const owner = isOwner(g);
         const editBtn = el('button', { className: 'small', textContent: editing.has(g.id) ? '닫기' : '수정' });
         editBtn.onclick = (e) => {
           e.stopPropagation();
@@ -756,7 +785,7 @@
             ...(hasPull(g.place) ? [el('span', { className: 'pill', textContent: pullOf(g) === 1 ? '한몰' : '두몰' })] : []),
             el('span', { className: 'pill' + (full ? ' ok' : ''), textContent: full ? '마감' : `${filled}/${keys.length}` }),
             el('span', { className: 'spacer' }),
-            ...(isOpen ? [editBtn] : []),
+            ...(isOpen && owner ? [editBtn] : []),
           );
         head.setAttribute('role', 'button');
         head.setAttribute('tabindex', '0');
@@ -788,6 +817,7 @@
         ping.setAttribute('aria-label', '핑 담당');
         fillSelect(ping, [['', '미정'], ...keys.filter((k) => g.slots[k].name).map((k) => [k, g.slots[k].name])], pingKey);
         ping.onchange = () => update(g, { ping: ping.value });
+        ping.disabled = !owner;
         c.append(
           el(
             'div',
@@ -800,7 +830,7 @@
           ),
         );
 
-        if (editing.has(g.id)) {
+        if (editing.has(g.id) && owner) {
           const place = el('select');
           fillSelect(place, placeOptions(), g.place);
           place.onchange = () => {
@@ -827,7 +857,7 @@
               date.value = g.date;
               return;
             }
-            update(g, { date: date.value });
+            update(g, { date: date.value, expireAt: expireAt(date.value) });
           };
           const mode = el('select');
           fillSelect(mode, [['time', '시간 지정'], ['moba', '모바출']], g.time === 'moba' ? 'moba' : 'time');
@@ -856,6 +886,8 @@
           if (s.role === 'priest' && priests.length > 1)
             role.selectedOptions[0].textContent = k === mainPriest ? '직자 (main)' : '직자 (sub)';
           role.onchange = () => update(g, { [`slots.${k}.role`]: role.value });
+          role.disabled = !owner;
+          const mine = canSlot(g, s);
           const who = el('div', { className: 'who' + (s.name ? ' taken' : '') });
           const openForm = (edit) => {
             form = { gid: g.id, key: k, edit, name: edit ? s.name : $('nick').value.trim(), cls: edit ? clsOf(s) : '' };
@@ -866,9 +898,10 @@
             x.setAttribute('aria-label', `${s.name} 신청 취소`);
             x.onclick = () =>
               confirm(`${s.name} 님의 신청을 취소할까요?`) &&
-              update(g, { [`slots.${k}.name`]: '', [`slots.${k}.cls`]: '', ...(g.ping === k ? { ping: '' } : {}) });
-            const nm = el('span', { className: 'nm edit', textContent: s.name, title: '눌러서 수정' });
-            nm.onclick = () => openForm(true);
+              update(g, { [`slots.${k}.name`]: '', [`slots.${k}.cls`]: '', [`slots.${k}.uid`]: '', ...(g.ping === k ? { ping: '' } : {}) });
+            x.hidden = !mine;
+            const nm = el('span', { className: mine ? 'nm edit' : 'nm', textContent: s.name, title: mine ? '눌러서 수정' : '' });
+            if (mine) nm.onclick = () => openForm(true);
             const left = el('span', { className: 'left' }, nm);
             if (clsOf(s)) left.append(el('span', { className: 'badge cls', textContent: clsOf(s) }));
             if (g.leader && s.name === g.leader) left.append(el('span', { className: 'badge lead', textContent: '그룹장' }));
@@ -884,6 +917,7 @@
             dir.setAttribute('aria-label', '몰이 방향');
             fillSelect(dir, DIRS, s.dir || '');
             dir.onchange = () => update(g, { [`slots.${k}.dir`]: dir.value });
+            dir.disabled = !(owner || (s.name && mine));
             c.append(el('div', { className: 'slot dir' }, role, dir, who));
           } else c.append(el('div', { className: 'slot' }, role, who));
 

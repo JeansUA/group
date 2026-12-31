@@ -1,0 +1,56 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // 그룹 모집. 읽기는 누구나, 쓰기는 아래 규칙대로.
+    match /attendance/{id} {
+      allow read: if true;
+
+      // 신원 기능 이전에 만든 모집(ownerUid 없음)은 예전처럼 누구나 고칠 수 있다.
+      function legacy() { return resource.data.get('ownerUid', '') == ''; }
+      function owner()  { return request.auth != null && resource.data.get('ownerUid', '') == request.auth.uid; }
+
+      // 만들기: 로그인(익명)한 기기가 자기 자신을 그룹장으로 적을 때만.
+      allow create: if request.auth != null
+                    && request.resource.data.ownerUid == request.auth.uid
+                    && request.resource.data.type == 'group';
+
+      // 삭제: 그룹장, 또는 날짜가 지난 모집(누구나).
+      allow delete: if legacy() || owner()
+                    || request.time.toMillis() > resource.data.get('expireAt', 0);
+
+      // 자리 하나의 변경이 허용되는지.
+      //  - 그대로 두기
+      //  - 빈 자리에 내 이름 넣기 (직업은 못 바꿈)
+      //  - 내가 넣은 자리를 고치거나 비우기 (직업은 못 바꿈)
+      function slotOk(k) {
+        let o = resource.data.slots[k];
+        let n = request.resource.data.slots[k];
+        return n == o
+          || (o.get('name', '') == ''
+              && n.role == o.role
+              && n.uid == request.auth.uid
+              && n.name is string && n.name.size() > 0 && n.name.size() <= 16)
+          || (o.get('uid', '') == request.auth.uid
+              && n.role == o.role
+              && (n.uid == request.auth.uid || (n.uid == '' && n.name == '')));
+      }
+      function slotFine(k) { return !(k in resource.data.slots) || slotOk(k); }
+
+      // 수정: 그룹장은 전부(그룹장 바꿔치기만 금지). 그 밖에는 자리만, 그리고 핑 담당을 비우는 것만.
+      allow update: if legacy()
+                    || (owner() && request.resource.data.ownerUid == resource.data.ownerUid)
+                    || (request.auth != null
+                        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['slots', 'ping'])
+                        && (request.resource.data.ping == resource.data.ping || request.resource.data.ping == '')
+                        && request.resource.data.slots.keys().hasOnly(resource.data.slots.keys())
+                        && request.resource.data.slots.size() == resource.data.slots.size()
+                        && slotFine('s0') && slotFine('s1') && slotFine('s2') && slotFine('s3')
+                        && slotFine('s4') && slotFine('s5') && slotFine('s6') && slotFine('s7')
+                        && slotFine('s8') && slotFine('s9') && slotFine('s10') && slotFine('s11'));
+    }
+
+    // 예전 출석 체크용. 지금은 쓰지 않아 닫아 둔다.
+    match /attendanceDays/{day} { allow read, write: if false; }
+  }
+}
