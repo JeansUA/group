@@ -851,7 +851,7 @@
         const place = $('fPlace').value;
         const dans = place ? dansOf(place) : [...KER_DANS, ...DANS];
         const keep = dans.includes(Number($('fDan').value)) ? $('fDan').value : '';
-        fillSelect($('fDan'), [['', '단수 전체'], ...dans.map((d) => [String(d), d + '단'])], keep);
+        fillSelect($('fDan'), [['', '단수 전체'], ...dans.map((d) => [String(d), d + '단 이상'])], keep);
       };
       fillSelect($('fPlace'), [['', '사냥터 전체'], ...placeOptions()], '');
       syncFilterDan();
@@ -1411,7 +1411,7 @@
         box.replaceChildren();
         const fp = $('fPlace').value;
         const fd = $('fDan').value;
-        const shown = list.filter((b) => (!fp || b.docs[0].place === fp) && (!fd || String(b.docs[0].dan) === fd));
+        const shown = list.filter((b) => (!fp || b.docs[0].place === fp) && (!fd || Number(b.docs[0].dan) >= Number(fd)));
         $('fCount').textContent = fp || fd ? `${shown.length}개 / 전체 ${list.length}개` : '';
         if (!list.length) box.append(el('div', { className: 'none', textContent: '열려 있는 모집이 없습니다. 위에서 새 모집을 만들어 주세요.' }));
         else if (!shown.length) box.append(el('div', { className: 'none', textContent: '조건에 맞는 모집이 없습니다.' }));
