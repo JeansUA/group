@@ -476,7 +476,7 @@
       function needsDir(g, key, mainPriest) {
         if (g.place === '티크마') return false;
         const role = g.slots[key].role;
-        if (pullOf(g) === 1) return key !== mainPriest && role !== 'knight';
+        if (pullOf(g) === 1) return key !== mainPriest && !['knight', 'knightbard', 'bardknight'].includes(role);
         return role === 'deal' || role === 'magedeal';
       }
       function myNick() {
