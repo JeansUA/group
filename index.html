@@ -279,6 +279,67 @@
       .group.closed {
         cursor: pointer;
       }
+      .board {
+        grid-column: 1 / -1;
+        width: 100%;
+        border-collapse: separate;
+        border-spacing: 0;
+        background: var(--card);
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        overflow: hidden;
+        font-size: 13.5px;
+      }
+      .board th {
+        text-align: left;
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--sub);
+        padding: 8px;
+        border-bottom: 1px solid var(--line);
+        white-space: nowrap;
+      }
+      .board td {
+        padding: 10px 8px;
+        border-bottom: 1px solid var(--line);
+        vertical-align: middle;
+      }
+      .board tbody tr:last-child td {
+        border-bottom: 0;
+      }
+      .board tbody tr {
+        cursor: pointer;
+      }
+      .board tbody tr:not(.extra):hover td {
+        background: var(--soft);
+      }
+      .board tr.full td {
+        background: var(--ok-bg);
+      }
+      .board tr.extra {
+        cursor: default;
+      }
+      .board .b {
+        font-weight: 700;
+      }
+      .board .nw {
+        white-space: nowrap;
+      }
+      .board .pwform {
+        margin: 0;
+      }
+      @media (max-width: 520px) {
+        .board {
+          font-size: 12.5px;
+        }
+        .board th,
+        .board td {
+          padding: 9px 5px;
+        }
+        .board .wide {
+          display: none;
+        }
+      }
       .filter {
         display: flex;
         flex-wrap: wrap;
@@ -930,11 +991,11 @@
             privDenied = false;
             stubs = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
             syncPrivate();
-            render();
+            renderSoft();
           },
           () => {
             privDenied = true;
-            render();
+            renderSoft();
           },
         );
         fs.onSnapshot(
@@ -943,7 +1004,7 @@
             groups = snap.docs.map((d) => ({ id: d.id, ...d.data() })).filter((g) => g.type === 'group');
             purgePast();
             setSync('● 실시간 동기화됨' + (me ? ` · 내 기기 ${me.slice(0, 4)}` : ' · 기기 확인 실패(만들기·수정 불가)'), !me);
-            render();
+            renderSoft();
           },
           fail,
         );
@@ -1167,7 +1228,7 @@
                 localStorage.removeItem(pwKey(stub.id));
                 unwatchPrivate(stub.id);
               } else st.doc = snap.data();
-              render();
+              renderSoft();
             },
             fail,
           ),
@@ -1175,7 +1236,7 @@
             fs.collection(st.ref, 'votes'),
             (snap) => {
               st.votes = snap.docs.map((d) => ({ uid: d.id, ...d.data() }));
-              render();
+              renderSoft();
             },
             () => {},
           ),
@@ -1349,50 +1410,51 @@
         const label = !weekly ? '매일' : vs.date ? dayLabel(vs.date) + (vs.live ? ' (투표 중)' : '') : '요일 투표 중';
         return { key: stub.id, docs: [g], stub, priv: st, vs, label };
       }
-      function lockedCard(stub) {
-        const c = el('section', { className: 'group closed' });
-        const head = el(
-          'div',
-          { className: 'ghead' },
-          el('span', { className: 'chev', textContent: '🔒' }),
-          el('h3', { textContent: `${stub.leader || '?'}의 ${stub.place} 파티` }),
-          el('span', { className: 'pill', textContent: stub.renew === 'daily' ? '매일' : '매주' }),
-        );
-        head.setAttribute('role', 'button');
-        head.setAttribute('tabindex', '0');
-        head.onclick = () => {
-          pwForm = pwForm === stub.id ? null : stub.id;
-          render();
-        };
-        head.onkeydown = (e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), head.onclick());
-        c.append(head);
-        if (pwForm === stub.id) {
-          const input = el('input', { type: 'password', maxLength: 20, placeholder: '비밀번호' });
-          input.setAttribute('aria-label', '비밀번호');
-          const ok = el('button', { className: 'small primary', textContent: '확인' });
-          ok.onclick = () => unlock(stub, input.value);
-          input.onkeydown = (e) => e.key === 'Enter' && unlock(stub, input.value);
-          c.append(el('div', { className: 'pwform' }, input, ok));
+      function pwBox(stub) {
+        const input = el('input', { type: 'password', maxLength: 20, placeholder: '비밀번호', value: pwForm.value });
+        input.setAttribute('aria-label', '비밀번호');
+        input.autocomplete = 'off';
+        input.oninput = () => (pwForm.value = input.value);
+        const ok = el('button', { className: 'small primary', textContent: '확인' });
+        ok.onclick = () => unlock(stub, input.value);
+        input.onkeydown = (e) => e.key === 'Enter' && unlock(stub, input.value);
+        const row = el('div', { className: 'pwform' }, input, ok);
+        row.onclick = (e) => e.stopPropagation();
+        if (pwForm.focus !== false) {
+          pwForm.focus = false;
           setTimeout(() => input.focus(), 0);
-        } else c.append(el('div', { className: 'when', textContent: '눌러서 비밀번호를 입력하면 볼 수 있습니다' }));
-        return c;
+        }
+        return row;
       }
       function renderPrivate(box) {
         if (privDenied)
           return void box.append(el('div', { className: 'none', textContent: '비공개 파티를 쓰려면 Firebase 규칙을 새로 게시해야 합니다.' }));
         const list = [...stubs].sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
-        if (!list.length) box.append(el('div', { className: 'none', textContent: '비공개 파티가 없습니다. 위에서 만들어 주세요.' }));
+        if (!list.length) return void box.append(el('div', { className: 'none', textContent: '비공개 파티가 없습니다. 위에서 만들어 주세요.' }));
         let opened = null;
-        for (const stub of list) {
+        const rows = list.map((stub) => {
           const st = priv.get(stub.id);
-          if (!st?.doc) {
-            box.append(lockedCard(stub));
-            continue;
-          }
+          const name = `${stub.leader || '?'}의 ${stub.place} 파티`;
+          const renew = stub.renew === 'daily' ? '매일' : '매주';
+          if (!st?.doc)
+            return {
+              cells: ['🔒 ' + name, renew, '비밀번호 필요', '-'],
+              onclick: () => {
+                pwForm = pwForm?.id === stub.id ? null : { id: stub.id, value: '' };
+                render();
+              },
+              extra: pwForm?.id === stub.id ? pwBox(stub) : null,
+            };
           const b = privateBundle(stub, st);
-          box.append(card(b, false));
           if (open.has(b.key)) opened = b;
-        }
+          const g = b.docs[0];
+          return {
+            cls: isFull(g) ? 'full' : '',
+            cells: [name, renew, `${b.label} ${g.time === 'moba' ? '모바출' : g.time}`, `${filledOf(g)}/${slotKeys(g).length}`],
+            onclick: () => openParty(b.key),
+          };
+        });
+        box.append(board([['파티', 'b'], ['갱신', 'nw'], ['일시'], ['인원', 'nw']], rows));
         return opened;
       }
       function setView(v) {
@@ -1417,7 +1479,59 @@
       $('tabPrivate').onclick = () => setView('private');
       setView(view);
 
+      // 글자를 입력하는 중에 화면을 다시 그리면 입력이 끊기고(특히 한글 조합, 모바일 키보드) 포커스가 사라진다.
+      // 서버에서 온 변경은 입력이 끝날 때까지 미뤘다가 그린다.
+      let pending = false;
+      const typing = () => {
+        const a = document.activeElement;
+        return !!a && a.matches('input[type=text], input[type=password]') && !!a.closest('#groups, #modal');
+      };
+      function renderSoft() {
+        if (typing()) pending = true;
+        else render();
+      }
+      document.addEventListener('focusout', () => pending && setTimeout(() => pending && !typing() && render(), 400));
+      setInterval(() => pending && !typing() && render(), 1500);
+
+      // 게시판 모양의 목록. rows: { cells, onclick, cls, extra }
+      function board(headers, rows) {
+        const body = el('tbody');
+        for (const r of rows) {
+          const tr = el('tr', { className: r.cls || '' }, ...r.cells.map((c, i) => el('td', { className: headers[i][1] || '' }, c)));
+          tr.tabIndex = 0;
+          tr.onclick = r.onclick;
+          tr.onkeydown = (e) => e.key === 'Enter' && r.onclick();
+          body.append(tr);
+          if (r.extra) body.append(el('tr', { className: 'extra' }, el('td', { colSpan: headers.length }, r.extra)));
+        }
+        return el('table', { className: 'board' }, el('thead', {}, el('tr', {}, ...headers.map(([h, c]) => el('th', { textContent: h, className: c || '' })))), body);
+      }
+      const openParty = (key) => {
+        open.clear();
+        open.add(key);
+        form = null;
+        render();
+      };
+      function publicRow(b) {
+        const first = b.docs[0];
+        const total = b.docs.reduce((n, d) => n + slotKeys(d).length, 0);
+        const filled = b.docs.reduce((n, d) => n + filledOf(d), 0);
+        const full = b.docs.every(isFull);
+        const conds = [
+          ...(hasPull(first.place) ? [pullOf(first) === 1 ? '한몰' : '두몰'] : []),
+          ...(cutOf(first) ? [`투력 ${cutLabel(cutOf(first))}↑`] : []),
+          ...(b.docs.length > 1 || roundsOf(first) > 1 ? [`연탐 ${roundsOf(first)}회`] : []),
+          ...(dupAllowed(first) ? [] : ['겹직 비허용']),
+        ];
+        return {
+          cls: full ? 'full' : '',
+          onclick: () => openParty(b.key),
+          cells: [first.place, first.dan + '단', `${dayLabel(first.date)} ${first.time === 'moba' ? '모바출' : first.time}`, conds.join(' · ') || '-', full ? '마감' : `${filled}/${total}`, first.leader || '-'],
+        };
+      }
+
       function render() {
+        pending = false;
         if (view === 'private') {
           $('groups').replaceChildren();
           return showModal(renderPrivate($('groups')));
@@ -1435,7 +1549,8 @@
         $('fCount').textContent = fp || fd ? `${shown.length}개 / 전체 ${list.length}개` : '';
         if (!list.length) box.append(el('div', { className: 'none', textContent: '열려 있는 모집이 없습니다. 위에서 새 모집을 만들어 주세요.' }));
         else if (!shown.length) box.append(el('div', { className: 'none', textContent: '조건에 맞는 모집이 없습니다.' }));
-        for (const b of shown) box.append(card(b, false));
+        if (shown.length)
+          box.append(board([['사냥터', 'b'], ['단수', 'nw'], ['일시', 'nw'], ['조건'], ['인원', 'nw'], ['그룹장', 'wide']], shown.map(publicRow)));
         showModal(list.find((b) => open.has(b.key)));
       }
 
@@ -1518,7 +1633,10 @@
         document.body.style.overflow = 'hidden';
         m.scrollTop = top;
       }
-      $('modal').onclick = (e) => e.target === $('modal') && closeModal();
+      // 창 안에서 글자를 끌어 선택하다가 바깥에서 손을 떼도 닫히지 않도록, 누르기 시작한 곳도 바깥일 때만 닫는다.
+      let downOnBackdrop = false;
+      $('modal').addEventListener('pointerdown', (e) => (downOnBackdrop = e.target === $('modal')));
+      $('modal').onclick = (e) => e.target === $('modal') && downOnBackdrop && closeModal();
       document.addEventListener('keydown', (e) => e.key === 'Escape' && !$('modal').hidden && closeModal());
 
       function card(b, asOpen) {
