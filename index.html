@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="robots" content="noindex, nofollow" />
-    <title>출석 체크</title>
+    <title>그룹 신청</title>
     <style>
       :root {
         --bg: #f4f1ea;
@@ -12,11 +12,8 @@
         --ink: #2b2a27;
         --sub: #77736a;
         --line: #e2dccf;
-        --go: #2f7d5b;
-        --go-bg: #e3f1e9;
-        --no: #b4443c;
-        --no-bg: #f8e2df;
         --accent: #3d5a80;
+        --no: #b4443c;
       }
       * {
         box-sizing: border-box;
@@ -41,19 +38,9 @@
         color: var(--sub);
         font-size: 13px;
       }
-      .bar {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 8px;
-        align-items: center;
-        margin: 14px 0 10px;
-      }
-      .spacer {
-        flex: 1;
-      }
       button,
       input,
-      textarea {
+      select {
         font: inherit;
         color: inherit;
       }
@@ -68,7 +55,7 @@
       button:hover {
         border-color: #c9c1b0;
       }
-      button.on {
+      button.primary {
         background: var(--accent);
         border-color: var(--accent);
         color: #fff;
@@ -82,207 +69,260 @@
         color: var(--no);
       }
       input[type='date'],
+      input[type='time'],
       input[type='text'],
-      textarea {
+      select {
         border: 1px solid var(--line);
         background: #fff;
         border-radius: 9px;
         padding: 7px 10px;
         min-height: 38px;
       }
-      .pill {
-        border-radius: 999px;
-        padding: 5px 11px;
-        font-size: 13px;
-        font-weight: 600;
-        background: #ebe6da;
-      }
-      .pill.go {
-        background: var(--go-bg);
-        color: var(--go);
-      }
-      .pill.no {
-        background: var(--no-bg);
-        color: var(--no);
-      }
-      .note {
+      .panel {
         background: var(--card);
         border: 1px solid var(--line);
-        border-radius: 12px;
-        padding: 10px 12px;
-        font-size: 13px;
+        border-radius: 14px;
+        padding: 12px;
+        margin: 12px 0;
+      }
+      .panel h2 {
+        font-size: 15px;
+        margin: 0 0 8px;
+      }
+      .fields {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px 12px;
+        align-items: end;
+      }
+      .fields label {
+        display: flex;
+        flex-direction: column;
+        gap: 3px;
+        font-size: 12px;
         color: var(--sub);
+      }
+      .timebox {
+        display: flex;
+        gap: 6px;
+        align-items: center;
+      }
+      .bar {
         display: flex;
         flex-wrap: wrap;
         gap: 8px;
         align-items: center;
+        margin: 10px 0;
+      }
+      .spacer {
+        flex: 1;
       }
       .sync {
         font-size: 12px;
-        margin: 8px 2px;
-        color: var(--go);
-      }
-      .sync.local {
-        color: #a2670f;
+        color: #2f7d5b;
       }
       .sync.err {
         color: var(--no);
       }
+      .legend {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+      .tag {
+        border-radius: 999px;
+        padding: 3px 10px;
+        font-size: 12px;
+        font-weight: 600;
+      }
       .grid {
         display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+        grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
         gap: 12px;
       }
-      .room {
+      .group {
         background: var(--card);
         border: 1px solid var(--line);
         border-radius: 14px;
         padding: 12px;
       }
-      .room-head {
+      .group.full {
+        border-color: #9fc7b1;
+      }
+      .ghead {
         display: flex;
         align-items: center;
         gap: 8px;
         flex-wrap: wrap;
       }
-      .room-head h2 {
-        font-size: 17px;
+      .ghead h3 {
+        font-size: 18px;
         margin: 0;
       }
-      .room-note {
+      .pill {
+        border-radius: 999px;
+        padding: 4px 10px;
+        font-size: 13px;
+        font-weight: 600;
+        background: #ebe6da;
+      }
+      .pill.moba {
+        background: #2b2a27;
+        color: #fff;
+      }
+      .pill.ok {
+        background: #e3f1e9;
+        color: #2f7d5b;
+      }
+      .when {
         color: var(--sub);
         font-size: 13px;
-        margin: 2px 0 8px;
+        margin: 4px 0 8px;
       }
-      .members {
-        display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(128px, 1fr));
-        gap: 6px;
-      }
-      .m {
+      .gedit {
         display: flex;
-        justify-content: space-between;
-        align-items: center;
+        flex-wrap: wrap;
         gap: 6px;
-        text-align: left;
+        margin: 8px 0;
+        padding: 8px;
+        background: #f1ede3;
         border-radius: 10px;
-        padding: 8px 10px;
-        background: var(--go-bg);
-        border-color: transparent;
-        min-height: 42px;
       }
-      .m .nm {
+      .slot {
+        display: grid;
+        grid-template-columns: 118px 1fr;
+        gap: 6px;
+        margin-top: 6px;
+        align-items: stretch;
+      }
+      .slot select {
+        font-weight: 700;
+        border-color: transparent;
+        min-height: 40px;
+        padding: 6px 8px;
+      }
+      .who {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+        border: 1px dashed var(--line);
+        border-radius: 9px;
+        padding: 3px 4px 3px 10px;
+        min-height: 40px;
+      }
+      .who.taken {
+        border-style: solid;
+        background: #fff;
+        font-weight: 600;
+      }
+      .who .nm {
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
-        font-weight: 600;
       }
-      .m .st {
-        font-size: 12px;
-        color: var(--go);
-        flex: none;
-      }
-      .m.absent {
-        background: var(--no-bg);
-      }
-      .m.absent .st {
-        color: var(--no);
-      }
-      .m.absent .nm {
-        text-decoration: line-through;
-        opacity: 0.75;
-      }
-      .empty {
+      .who .empty {
         color: var(--sub);
         font-size: 13px;
-        padding: 6px 2px;
       }
-      .edit-row {
-        display: flex;
-        gap: 6px;
-        margin: 6px 0;
-        flex-wrap: wrap;
+      .who button {
+        flex: none;
+        white-space: nowrap;
       }
-      .edit-row input {
-        flex: 1;
-        min-width: 120px;
+      .none {
+        color: var(--sub);
+        padding: 18px 4px;
       }
-      .chip {
-        display: inline-flex;
-        align-items: center;
-        gap: 4px;
-        background: #ebe6da;
-        border-radius: 999px;
-        padding: 3px 4px 3px 10px;
-        margin: 3px 4px 3px 0;
-        font-size: 13px;
+      /* 직업 색 */
+      .r-priest {
+        background: #ffe66b;
+        color: #4d4000;
       }
-      .chip button {
-        min-height: 24px;
-        padding: 0 7px;
-        border-radius: 999px;
-        border: 0;
-        background: transparent;
-        color: var(--no);
+      .r-bard {
+        background: #ffb3d2;
+        color: #5c1233;
       }
-      .hidden {
-        display: none !important;
+      .r-knightbard {
+        background: #c5ec6a;
+        color: #2f4a00;
+      }
+      .r-bardknight {
+        background: #8fe3c4;
+        color: #0d4a37;
+      }
+      .r-magedeal {
+        background: #cdb8ff;
+        color: #33176e;
+      }
+      .r-deal {
+        background: #ffab8a;
+        color: #5c1c05;
+      }
+      .r-knight {
+        background: #a8cdf7;
+        color: #123a66;
+      }
+      .r-mage {
+        background: #b9c2f5;
+        color: #1c2670;
       }
     </style>
   </head>
   <body>
     <div class="wrap">
-      <h1 id="title">출석 체크</h1>
-      <div class="sub" id="subtitle"></div>
+      <h1>그룹 신청</h1>
+      <div class="sub">모집을 만들고, 빈 자리에서 "신청"을 누르면 내 닉네임이 들어갑니다.</div>
 
-      <div class="bar" id="viewBar">
-        <button id="modeCheck" class="on">불참자 체크하기</button>
-        <button id="modeResult">참석자만 보기</button>
-        <span class="spacer"></span>
-        <button id="prev" aria-label="이전 날짜">‹</button>
-        <input type="date" id="date" aria-label="날짜" />
-        <button id="next" aria-label="다음 날짜">›</button>
-        <button id="today">오늘</button>
-      </div>
-      <div class="bar" style="margin-top: 0">
-        <span class="pill" id="cAll"></span>
-        <span class="pill go" id="cGo"></span>
-        <span class="pill no" id="cNo"></span>
-        <span class="spacer"></span>
-        <button id="editBtn" class="small">명단 편집</button>
-      </div>
-
-      <div class="note" id="note">
-        <span id="noteText"></span>
-        <span class="spacer"></span>
-        <button class="small danger" id="allAbsent">전체 불참</button>
-        <button class="small" id="allReset">전원 참석으로 초기화</button>
-      </div>
-      <div class="sync" id="sync"></div>
-
-      <div class="grid" id="rooms"></div>
-
-      <div id="editor" class="hidden">
-        <div class="note" style="margin-bottom: 10px">
-          명단을 고친 뒤 "편집 완료"를 눌러야 저장됩니다. 이름은 쉼표나 줄바꿈으로 여러 명을 한 번에 넣을 수 있습니다.
-        </div>
-        <div class="edit-row">
-          <input type="text" id="edTitle" placeholder="제목" maxlength="40" />
-          <input type="text" id="edSub" placeholder="설명 (예: 매일 밤 10시)" maxlength="60" />
-        </div>
-        <div class="grid" id="edRooms"></div>
-        <div class="bar">
-          <button id="addRoom">+ 조 추가</button>
+      <div class="panel">
+        <div class="fields">
+          <label
+            >내 닉네임
+            <input type="text" id="nick" maxlength="16" placeholder="닉네임" autocomplete="off" />
+          </label>
           <span class="spacer"></span>
-          <button id="edCancel">취소</button>
-          <button id="edSave" class="on">편집 완료</button>
+          <span class="sync" id="sync">연결 중…</span>
         </div>
       </div>
+
+      <div class="panel">
+        <h2>새 그룹 모집</h2>
+        <div class="fields">
+          <label
+            >사냥터
+            <select id="nPlace"></select>
+          </label>
+          <label
+            >단수
+            <select id="nDan"></select>
+          </label>
+          <label
+            >날짜
+            <input type="date" id="nDate" />
+          </label>
+          <label
+            >시간
+            <span class="timebox">
+              <select id="nTimeMode">
+                <option value="time">시간 지정</option>
+                <option value="moba">모바출</option>
+              </select>
+              <input type="time" id="nTime" value="21:00" step="300" />
+            </span>
+          </label>
+          <button class="primary" id="create">모집 만들기</button>
+        </div>
+      </div>
+
+      <div class="bar">
+        <div class="legend" id="legend"></div>
+        <span class="spacer"></span>
+        <label class="sub"><input type="checkbox" id="showPast" /> 지난 모집 보기</label>
+      </div>
+
+      <div class="grid" id="groups"></div>
     </div>
 
     <script type="module">
-      // Firebase 웹 앱 설정을 여기에 넣으면 여러 사람이 같은 내용을 실시간으로 봅니다.
-      // 비워 두면 이 기기(브라우저)에만 저장됩니다.
       const firebaseConfig = {
         apiKey: 'AIzaSyBpcnHuTSNixJnjwDppp0iN-PUdVIb84u4',
         authDomain: 'grouping-e1324.firebaseapp.com',
@@ -292,354 +332,213 @@
         appId: '1:178048222475:web:60deea8621429983a8ce0e',
       };
 
+      const ROLES = [
+        { id: 'priest', name: '직자' },
+        { id: 'bard', name: '바드' },
+        { id: 'knightbard', name: '기사/바드' },
+        { id: 'bardknight', name: '바드/기사' },
+        { id: 'magedeal', name: '법사/격수' },
+        { id: 'deal', name: '격수' },
+        { id: 'knight', name: '기사' },
+        { id: 'mage', name: '법사' },
+      ];
+      const PLACES = {
+        멘크마: ['priest', 'priest', 'bard', 'knightbard', 'magedeal', 'deal', 'deal', 'deal'],
+        티크마: ['priest', 'bard', 'bardknight', 'magedeal', 'deal', 'deal', 'deal', 'deal'],
+      };
+      const DANS = [49, 60, 70, 80, 85, 91, 99, 100];
       const DAYS = ['일', '월', '화', '수', '목', '금', '토'];
+
       const $ = (id) => document.getElementById(id);
-      const uid = () => Math.random().toString(36).slice(2, 10);
+      const el = (tag, props = {}, ...kids) => {
+        const n = Object.assign(document.createElement(tag), props);
+        n.append(...kids);
+        return n;
+      };
       const pad = (n) => String(n).padStart(2, '0');
-      const fmt = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-      const parse = (s) => {
+      const today = () => {
+        const d = new Date();
+        return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+      };
+      const dayLabel = (s) => {
         const [y, m, d] = s.split('-').map(Number);
-        return new Date(y, m - 1, d);
+        return `${m}/${d} (${DAYS[new Date(y, m - 1, d).getDay()]})`;
       };
+      const uid = () => Math.random().toString(36).slice(2, 10);
+      const slotKeys = (g) => Object.keys(g.slots || {}).sort((a, b) => Number(a.slice(1)) - Number(b.slice(1)));
 
-      const SAMPLE = {
-        title: '출석 체크',
-        subtitle: '"명단 편집"을 눌러 우리 모임 이름과 인원을 넣어 주세요',
-        rooms: [
-          {
-            id: 'r1',
-            name: '1조',
-            note: '21:00 시작',
-            members: ['가람', '나래', '다온', '라온'].map((name, i) => ({ id: 'a' + i, name })),
-          },
-          {
-            id: 'r2',
-            name: '2조',
-            note: '21:30 시작',
-            members: ['마루', '바다', '새벽'].map((name, i) => ({ id: 'b' + i, name })),
-          },
-        ],
-      };
-
-      // ---------- 저장소 ----------
-      function localStore() {
-        const key = (k) => 'attend.v1.' + k;
-        const read = (k, fb) => {
-          try {
-            return JSON.parse(localStorage.getItem(key(k))) ?? fb;
-          } catch {
-            return fb;
-          }
-        };
-        const subs = new Map();
-        const emit = (k, v) => (subs.get(k) || []).forEach((cb) => cb(v));
-        const sub = (k, fb, cb) => {
-          subs.set(k, [...(subs.get(k) || []), cb]);
-          cb(read(k, fb));
-          return () => subs.set(k, (subs.get(k) || []).filter((x) => x !== cb));
-        };
-        window.addEventListener('storage', (e) => {
-          for (const k of subs.keys()) if (e.key === key(k)) emit(k, read(k, null));
-        });
-        return {
-          kind: 'local',
-          subRoster: (cb) => sub('roster', null, cb),
-          subDay: (date, cb) => sub('day.' + date, { absent: {} }, (v) => cb(v || { absent: {} })),
-          async saveRoster(r) {
-            localStorage.setItem(key('roster'), JSON.stringify(r));
-            emit('roster', r);
-          },
-          async setAbsent(date, changes) {
-            const day = read('day.' + date, { absent: {} });
-            for (const [id, v] of Object.entries(changes)) v ? (day.absent[id] = true) : delete day.absent[id];
-            localStorage.setItem(key('day.' + date), JSON.stringify(day));
-            emit('day.' + date, day);
-          },
-        };
+      function setSync(text, err) {
+        $('sync').textContent = text;
+        $('sync').className = 'sync' + (err ? ' err' : '');
       }
+      const fail = (e) => setSync('오류: ' + (e.code || e.message), true);
 
-      async function fireStore(config) {
-        const base = 'https://www.gstatic.com/firebasejs/11.6.0/';
-        const { initializeApp } = await import(base + 'firebase-app.js');
-        const fs = await import(base + 'firebase-firestore.js');
-        const db = fs.getFirestore(initializeApp(config));
-        const rosterRef = fs.doc(db, 'attendance', 'roster');
-        const dayRef = (date) => fs.doc(db, 'attendanceDays', date);
-        const onErr = (e) => setSync('err', '동기화 오류: ' + (e.code || e.message));
-        return {
-          kind: 'cloud',
-          subRoster: (cb) => fs.onSnapshot(rosterRef, (s) => cb(s.exists() ? s.data() : null), onErr),
-          subDay: (date, cb) =>
-            fs.onSnapshot(dayRef(date), (s) => cb(s.exists() ? { absent: s.data().absent || {} } : { absent: {} }), onErr),
-          saveRoster: (r) => fs.setDoc(rosterRef, r),
-          setAbsent(date, changes) {
-            const absent = {};
-            for (const [id, v] of Object.entries(changes)) absent[id] = v ? true : fs.deleteField();
-            return fs.setDoc(dayRef(date), { absent }, { merge: true });
-          },
-        };
+      function fillSelect(sel, options, value) {
+        sel.replaceChildren(...options.map(([v, label]) => el('option', { value: v, textContent: label })));
+        if (value != null) sel.value = String(value);
       }
+      const placeOptions = () => Object.keys(PLACES).map((p) => [p, p]);
+      const danOptions = () => DANS.map((d) => [String(d), d + '단']);
+      const roleOptions = () => ROLES.map((r) => [r.id, r.name]);
 
-      // ---------- 상태 ----------
-      let store;
-      let roster = SAMPLE;
-      let absent = {};
-      let date = fmt(new Date());
-      let mode = 'check';
-      let draft = null;
-      let unsubDay = null;
+      // ---------- 초기 화면 ----------
+      $('nick').value = localStorage.getItem('group.nick') || '';
+      $('nick').oninput = () => localStorage.setItem('group.nick', $('nick').value.trim());
+      fillSelect($('nPlace'), placeOptions());
+      fillSelect($('nDan'), danOptions(), 85);
+      $('nDate').value = today();
+      $('nTimeMode').onchange = () => ($('nTime').hidden = $('nTimeMode').value === 'moba');
+      $('legend').replaceChildren(...ROLES.map((r) => el('span', { className: 'tag r-' + r.id, textContent: r.name })));
 
-      function setSync(cls, text) {
-        const el = $('sync');
-        el.className = 'sync ' + cls;
-        el.textContent = text;
-      }
-
-      const allMembers = () => roster.rooms.flatMap((r) => r.members);
-
-      function render() {
-        document.title = roster.title || '출석 체크';
-        $('title').textContent = roster.title || '출석 체크';
-        const d = parse(date);
-        const label = `${date} (${DAYS[d.getDay()]})`;
-        $('subtitle').textContent = [label, roster.subtitle].filter(Boolean).join(' · ');
-        $('date').value = date;
-
-        const all = allMembers();
-        const no = all.filter((m) => absent[m.id]).length;
-        $('cAll').textContent = `전체 ${all.length}`;
-        $('cGo').textContent = `참석 ${all.length - no}`;
-        $('cNo').textContent = `불참 ${no}`;
-        $('noteText').textContent =
-          mode === 'check'
-            ? `${label} 기준, 불참하는 사람만 눌러 주세요. 누르지 않은 사람은 참석으로 처리됩니다.`
-            : `${label} 참석자만 표시합니다.`;
-        $('allAbsent').classList.toggle('hidden', mode !== 'check');
-        $('allReset').classList.toggle('hidden', mode !== 'check');
-        $('modeCheck').classList.toggle('on', mode === 'check');
-        $('modeResult').classList.toggle('on', mode === 'result');
-
-        const box = $('rooms');
-        box.replaceChildren();
-        for (const room of roster.rooms) {
-          const card = document.createElement('section');
-          card.className = 'room';
-          const head = document.createElement('div');
-          head.className = 'room-head';
-          const h = document.createElement('h2');
-          h.textContent = room.name;
-          const go = room.members.filter((m) => !absent[m.id]).length;
-          const pill = document.createElement('span');
-          pill.className = 'pill go';
-          pill.textContent = `참석 ${go}/${room.members.length}`;
-          const sp = document.createElement('span');
-          sp.className = 'spacer';
-          head.append(h, pill, sp);
-          if (mode === 'check') {
-            const a = document.createElement('button');
-            a.className = 'small danger';
-            a.textContent = '모두 불참';
-            a.onclick = () => setMany(room.members, true);
-            const b = document.createElement('button');
-            b.className = 'small';
-            b.textContent = '초기화';
-            b.onclick = () => setMany(room.members, false);
-            head.append(a, b);
-          }
-          card.append(head);
-          if (room.note) {
-            const n = document.createElement('div');
-            n.className = 'room-note';
-            n.textContent = room.note;
-            card.append(n);
-          }
-          const list = document.createElement('div');
-          list.className = 'members';
-          const shown = mode === 'result' ? room.members.filter((m) => !absent[m.id]) : room.members;
-          for (const m of shown) {
-            const isNo = !!absent[m.id];
-            const btn = document.createElement('button');
-            btn.className = 'm' + (isNo ? ' absent' : '');
-            btn.setAttribute('aria-pressed', String(isNo));
-            const nm = document.createElement('span');
-            nm.className = 'nm';
-            nm.textContent = m.name;
-            const st = document.createElement('span');
-            st.className = 'st';
-            st.textContent = isNo ? '불참' : '참석';
-            btn.append(nm, st);
-            if (mode === 'check') btn.onclick = () => setMany([m], !isNo);
-            else btn.disabled = true;
-            list.append(btn);
-          }
-          if (!shown.length) {
-            const e = document.createElement('div');
-            e.className = 'empty';
-            e.textContent = room.members.length ? '참석자가 없습니다' : '인원이 없습니다';
-            list.append(e);
-          }
-          card.append(list);
-          box.append(card);
-        }
-      }
-
-      function setMany(members, value) {
-        const changes = {};
-        for (const m of members) {
-          changes[m.id] = value;
-          value ? (absent[m.id] = true) : delete absent[m.id];
-        }
-        render();
-        store.setAbsent(date, changes).catch((e) => setSync('err', '저장 실패: ' + (e.code || e.message)));
-      }
-
-      function watchDay() {
-        if (unsubDay) unsubDay();
-        absent = {};
-        unsubDay = store.subDay(date, (day) => {
-          absent = { ...day.absent };
-          render();
-        });
-      }
-
-      function shift(n) {
-        const d = parse(date);
-        d.setDate(d.getDate() + n);
-        date = fmt(d);
-        watchDay();
-      }
-
-      // ---------- 명단 편집 ----------
-      function renderEditor() {
-        const box = $('edRooms');
-        box.replaceChildren();
-        draft.rooms.forEach((room, ri) => {
-          const card = document.createElement('section');
-          card.className = 'room';
-          const row = document.createElement('div');
-          row.className = 'edit-row';
-          const name = Object.assign(document.createElement('input'), {
-            type: 'text',
-            value: room.name,
-            placeholder: '조 이름',
-            maxLength: 20,
-          });
-          name.oninput = () => (room.name = name.value);
-          const del = document.createElement('button');
-          del.className = 'small danger';
-          del.textContent = '조 삭제';
-          del.onclick = () => {
-            if (room.members.length && !confirm(`"${room.name}" 조와 ${room.members.length}명을 지울까요?`)) return;
-            draft.rooms.splice(ri, 1);
-            renderEditor();
-          };
-          row.append(name, del);
-          const note = Object.assign(document.createElement('input'), {
-            type: 'text',
-            value: room.note || '',
-            placeholder: '메모 (시작 시간 등)',
-            maxLength: 60,
-          });
-          note.style.width = '100%';
-          note.oninput = () => (room.note = note.value);
-          const chips = document.createElement('div');
-          room.members.forEach((m, mi) => {
-            const c = document.createElement('span');
-            c.className = 'chip';
-            c.append(m.name);
-            const x = document.createElement('button');
-            x.textContent = '✕';
-            x.setAttribute('aria-label', m.name + ' 삭제');
-            x.onclick = () => {
-              room.members.splice(mi, 1);
-              renderEditor();
-            };
-            c.append(x);
-            chips.append(c);
-          });
-          const addRow = document.createElement('div');
-          addRow.className = 'edit-row';
-          const add = Object.assign(document.createElement('input'), {
-            type: 'text',
-            placeholder: '이름 추가 (쉼표로 여러 명)',
-          });
-          const addBtn = document.createElement('button');
-          addBtn.className = 'small';
-          addBtn.textContent = '추가';
-          const doAdd = () => {
-            const names = add.value
-              .split(/[,\n]/)
-              .map((s) => s.trim().slice(0, 24))
-              .filter(Boolean);
-            if (!names.length) return;
-            for (const n of names) room.members.push({ id: uid(), name: n });
-            renderEditor();
-          };
-          addBtn.onclick = doAdd;
-          add.onkeydown = (e) => e.key === 'Enter' && doAdd();
-          addRow.append(add, addBtn);
-          card.append(row, note, chips, addRow);
-          box.append(card);
-        });
-      }
-
-      function openEditor(open) {
-        draft = open ? structuredClone(roster) : null;
-        $('editor').classList.toggle('hidden', !open);
-        for (const id of ['rooms', 'note', 'viewBar']) $(id).classList.toggle('hidden', open);
-        $('editBtn').classList.toggle('hidden', open);
-        if (open) {
-          $('edTitle').value = draft.title || '';
-          $('edSub').value = draft.subtitle || '';
-          renderEditor();
-        }
-      }
-
-      // ---------- 연결 ----------
-      $('modeCheck').onclick = () => ((mode = 'check'), render());
-      $('modeResult').onclick = () => ((mode = 'result'), render());
-      $('prev').onclick = () => shift(-1);
-      $('next').onclick = () => shift(1);
-      $('today').onclick = () => ((date = fmt(new Date())), watchDay());
-      $('date').onchange = (e) => e.target.value && ((date = e.target.value), watchDay());
-      $('allAbsent').onclick = () => confirm('전원을 불참으로 바꿀까요?') && setMany(allMembers(), true);
-      $('allReset').onclick = () => confirm('전원을 참석으로 되돌릴까요?') && setMany(allMembers(), false);
-      $('editBtn').onclick = () => openEditor(true);
-      $('edCancel').onclick = () => openEditor(false);
-      $('addRoom').onclick = () => {
-        draft.rooms.push({ id: uid(), name: `${draft.rooms.length + 1}조`, note: '', members: [] });
-        renderEditor();
-      };
-      $('edSave').onclick = async () => {
-        draft.title = $('edTitle').value.trim() || '출석 체크';
-        draft.subtitle = $('edSub').value.trim();
-        const next = draft;
-        try {
-          await store.saveRoster(next);
-          roster = next;
-          openEditor(false);
-          render();
-        } catch (e) {
-          alert('저장하지 못했습니다: ' + (e.code || e.message));
-        }
-      };
+      // ---------- 서버 ----------
+      const base = 'https://www.gstatic.com/firebasejs/11.6.0/';
+      let fs, col;
+      let groups = [];
+      const editing = new Set();
 
       async function start() {
-        try {
-          store = firebaseConfig ? await fireStore(firebaseConfig) : localStore();
-        } catch (e) {
-          store = localStore();
-          setSync('err', '서버에 연결하지 못해 이 기기에만 저장합니다');
-        }
-        if (store.kind === 'cloud') setSync('', '● 실시간 동기화됨');
-        else if (!$('sync').textContent) setSync('local', '● 이 기기에만 저장됨 (동기화 미설정)');
-        store.subRoster((r) => {
-          roster = r && Array.isArray(r.rooms) ? r : SAMPLE;
-          if (!draft) render();
-        });
-        watchDay();
+        const { initializeApp } = await import(base + 'firebase-app.js');
+        fs = await import(base + 'firebase-firestore.js');
+        col = fs.collection(fs.getFirestore(initializeApp(firebaseConfig)), 'attendance');
+        fs.onSnapshot(
+          col,
+          (snap) => {
+            groups = snap.docs.map((d) => ({ id: d.id, ...d.data() })).filter((g) => g.type === 'group');
+            setSync('● 실시간 동기화됨');
+            render();
+          },
+          fail,
+        );
       }
-      start();
+      const ref = (id) => fs.doc(col, id);
+
+      $('create').onclick = async () => {
+        const place = $('nPlace').value;
+        const slots = {};
+        PLACES[place].forEach((role, i) => (slots['s' + i] = { role, name: '' }));
+        const g = {
+          type: 'group',
+          place,
+          dan: Number($('nDan').value),
+          date: $('nDate').value || today(),
+          time: $('nTimeMode').value === 'moba' ? 'moba' : $('nTime').value || '21:00',
+          slots,
+          createdAt: Date.now(),
+        };
+        try {
+          await fs.setDoc(ref('g_' + uid()), g);
+        } catch (e) {
+          fail(e);
+        }
+      };
+
+      async function apply(g, key) {
+        const name = $('nick').value.trim();
+        if (!name) {
+          alert('위쪽에 내 닉네임을 먼저 적어 주세요.');
+          $('nick').focus();
+          return;
+        }
+        if (slotKeys(g).some((k) => g.slots[k].name === name) && !confirm('이 그룹에 이미 같은 닉네임이 있습니다. 한 자리 더 신청할까요?'))
+          return;
+        try {
+          await fs.runTransaction(col.firestore, async (tx) => {
+            const cur = (await tx.get(ref(g.id))).data();
+            if (!cur) throw new Error('삭제된 모집입니다');
+            if (cur.slots[key]?.name) throw new Error('방금 다른 사람이 먼저 신청했습니다');
+            tx.update(ref(g.id), { [`slots.${key}.name`]: name });
+          });
+        } catch (e) {
+          alert(e.message);
+        }
+      }
+
+      const update = (g, data) => fs.updateDoc(ref(g.id), data).catch(fail);
+
+      // ---------- 그리기 ----------
+      function render() {
+        const now = today();
+        const list = groups
+          .filter((g) => $('showPast').checked || g.date >= now)
+          .sort((a, b) => (a.date + (a.time === 'moba' ? '99' : a.time)).localeCompare(b.date + (b.time === 'moba' ? '99' : b.time)) || a.createdAt - b.createdAt);
+        const box = $('groups');
+        box.replaceChildren();
+        if (!list.length) box.append(el('div', { className: 'none', textContent: '열려 있는 모집이 없습니다. 위에서 새 모집을 만들어 주세요.' }));
+        for (const g of list) box.append(card(g));
+      }
+
+      function card(g) {
+        const keys = slotKeys(g);
+        const filled = keys.filter((k) => g.slots[k].name).length;
+        const full = filled === keys.length;
+        const c = el('section', { className: 'group' + (full ? ' full' : '') });
+
+        const editBtn = el('button', { className: 'small', textContent: editing.has(g.id) ? '닫기' : '수정' });
+        editBtn.onclick = () => {
+          editing.has(g.id) ? editing.delete(g.id) : editing.add(g.id);
+          render();
+        };
+        c.append(
+          el(
+            'div',
+            { className: 'ghead' },
+            el('h3', { textContent: g.place }),
+            el('span', { className: 'pill', textContent: g.dan + '단' }),
+            el('span', { className: 'pill' + (full ? ' ok' : ''), textContent: full ? '마감' : `${filled}/${keys.length}` }),
+            el('span', { className: 'spacer' }),
+            editBtn,
+          ),
+        );
+        const when = el('div', { className: 'when' }, dayLabel(g.date) + ' · ');
+        when.append(g.time === 'moba' ? el('span', { className: 'pill moba', textContent: '모바출' }) : g.time);
+        c.append(when);
+
+        if (editing.has(g.id)) {
+          const place = el('select');
+          fillSelect(place, placeOptions(), g.place);
+          place.onchange = () => {
+            const data = { place: place.value };
+            PLACES[place.value].forEach((role, i) => g.slots['s' + i] && (data[`slots.s${i}.role`] = role));
+            update(g, data);
+          };
+          const dan = el('select');
+          fillSelect(dan, danOptions(), g.dan);
+          dan.onchange = () => update(g, { dan: Number(dan.value) });
+          const date = el('input', { type: 'date', value: g.date });
+          date.onchange = () => date.value && update(g, { date: date.value });
+          const mode = el('select');
+          fillSelect(mode, [['time', '시간 지정'], ['moba', '모바출']], g.time === 'moba' ? 'moba' : 'time');
+          const time = el('input', { type: 'time', value: g.time === 'moba' ? '21:00' : g.time, step: 300, hidden: g.time === 'moba' });
+          mode.onchange = () => update(g, { time: mode.value === 'moba' ? 'moba' : time.value || '21:00' });
+          time.onchange = () => time.value && update(g, { time: time.value });
+          const del = el('button', { className: 'small danger', textContent: '모집 삭제' });
+          del.onclick = () => confirm(`${g.place} ${g.dan}단 모집을 삭제할까요? 신청한 사람도 함께 지워집니다.`) && fs.deleteDoc(ref(g.id)).catch(fail);
+          c.append(el('div', { className: 'gedit' }, place, dan, date, mode, time, el('span', { className: 'spacer' }), del));
+        }
+
+        for (const k of keys) {
+          const s = g.slots[k];
+          const role = el('select', { className: 'r-' + s.role });
+          role.setAttribute('aria-label', '직업');
+          fillSelect(role, roleOptions(), s.role);
+          role.onchange = () => update(g, { [`slots.${k}.role`]: role.value });
+          const who = el('div', { className: 'who' + (s.name ? ' taken' : '') });
+          if (s.name) {
+            const x = el('button', { className: 'small danger', textContent: '취소' });
+            x.onclick = () => confirm(`${s.name} 님의 신청을 취소할까요?`) && update(g, { [`slots.${k}.name`]: '' });
+            who.append(el('span', { className: 'nm', textContent: s.name }), x);
+          } else {
+            const b = el('button', { className: 'small primary', textContent: '신청' });
+            b.onclick = () => apply(g, k);
+            who.append(el('span', { className: 'empty', textContent: '비어 있음' }), b);
+          }
+          c.append(el('div', { className: 'slot' }, role, who));
+        }
+        return c;
+      }
+
+      $('showPast').onchange = render;
+      start().catch(fail);
     </script>
   </body>
 </html>
