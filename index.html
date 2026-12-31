@@ -120,6 +120,15 @@
       .spacer {
         flex: 1;
       }
+      .invite {
+        background: #5865f2;
+        color: #fff;
+        text-decoration: none;
+        border-radius: 9px;
+        padding: 8px 12px;
+        font-weight: 600;
+        font-size: 14px;
+      }
       .sync {
         font-size: 12px;
         color: #2f7d5b;
@@ -362,6 +371,7 @@
             <input type="text" id="nick" maxlength="16" placeholder="닉네임" autocomplete="off" />
           </label>
           <span class="spacer"></span>
+          <a id="invite" class="invite" target="_blank" rel="noopener" hidden>디스코드 참여</a>
           <span class="sync" id="sync">연결 중…</span>
         </div>
       </div>
@@ -420,6 +430,10 @@
         messagingSenderId: '178048222475',
         appId: '1:178048222475:web:60deea8621429983a8ce0e',
       };
+
+      // 디스코드 알림 중간 서버 주소와 디스코드 초대 링크. 비워 두면 해당 기능이 꺼진다.
+      const NOTIFY_URL = '';
+      const INVITE_URL = '';
 
       const ROLES = [
         { id: 'priest', name: '직자' },
@@ -483,6 +497,10 @@
       $('nick').oninput = () => localStorage.setItem('group.nick', $('nick').value.trim());
       fillSelect($('nPlace'), placeOptions());
       fillSelect($('nDan'), danOptions(), 85);
+      if (INVITE_URL) {
+        $('invite').href = INVITE_URL;
+        $('invite').hidden = false;
+      }
       $('nDate').value = today();
       $('nDate').min = today();
       const hasPull = (place) => place !== '티크마';
@@ -515,6 +533,13 @@
         );
       }
       const ref = (id) => fs.doc(col, id);
+
+      // 변동이 있었다는 사실(모집 id)만 중간 서버에 알린다. 무엇이 바뀌었는지는 서버가 DB를 읽어 판단한다.
+      function notify(id) {
+        if (!NOTIFY_URL) return;
+        fetch(NOTIFY_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id }), keepalive: true }).catch(() => {});
+      }
+      const NOTIFY_FIELDS = /^(place|dan|pull|date|time|leader|slots\.s\d+\.name)$/;
 
       // 날짜가 지난 모집 삭제. 기기 시계가 틀려도 지워지지 않도록 서버 시각(한국 시간)으로만 판단한다.
       // 서버 시각을 못 받으면 아무것도 지우지 않는다.
@@ -578,6 +603,7 @@
           const id = 'g_' + uid();
           open.add(id);
           await fs.setDoc(ref(id), g);
+          notify(id);
         } catch (e) {
           fail(e);
         }
@@ -595,12 +621,21 @@
             if (cur.slots[key]?.name) throw new Error('방금 다른 사람이 먼저 신청했습니다');
             tx.update(ref(g.id), { [`slots.${key}.name`]: name });
           });
+          notify(g.id);
+          if (INVITE_URL && !localStorage.getItem('group.inviteSeen')) {
+            localStorage.setItem('group.inviteSeen', '1');
+            if (confirm('신청했습니다. 변동 알림은 디스코드로 갑니다. 디스코드 초대 화면을 열까요?')) window.open(INVITE_URL, '_blank', 'noopener');
+          }
         } catch (e) {
           alert(e.message);
         }
       }
 
-      const update = (g, data) => fs.updateDoc(ref(g.id), data).catch(fail);
+      const update = (g, data) =>
+        fs
+          .updateDoc(ref(g.id), data)
+          .then(() => Object.keys(data).some((k) => NOTIFY_FIELDS.test(k)) && notify(g.id))
+          .catch(fail);
 
       // ---------- 그리기 ----------
       function render() {
@@ -715,7 +750,11 @@
           mode.onchange = () => update(g, { time: mode.value === 'moba' ? 'moba' : time.value || '21:00' });
           time.onchange = () => time.value && update(g, { time: time.value });
           const del = el('button', { className: 'small danger', textContent: '모집 삭제' });
-          del.onclick = () => confirm(`${g.place} ${g.dan}단 모집을 삭제할까요? 신청한 사람도 함께 지워집니다.`) && fs.deleteDoc(ref(g.id)).catch(fail);
+          del.onclick = () => confirm(`${g.place} ${g.dan}단 모집을 삭제할까요? 신청한 사람도 함께 지워집니다.`) &&
+            fs
+              .deleteDoc(ref(g.id))
+              .then(() => notify(g.id))
+              .catch(fail);
           const lead = el('input', { type: 'text', value: g.leader || '', maxLength: 16, placeholder: '그룹장 닉네임' });
           lead.style.width = '130px';
           lead.onchange = () => update(g, { leader: lead.value.trim() });
